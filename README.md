@@ -96,7 +96,9 @@ PCB 与结构参考文件位于 [`hardware/pcb/`](hardware/pcb/) 目录：
 
 ### 电子元件清单 (BOM)
 
-完整可下载表格见 [`hardware/pcb/BOM-元件清单.csv`](hardware/pcb/BOM-元件清单.csv) 与 [`hardware/pcb/BOM-元件清单.md`](hardware/pcb/BOM-元件清单.md)。
+完整可下载清单：
+- **PDF 打印版（含完整型号表格 + 双面焊接图示）**：[`hardware/pcb/像素Hub75矩阵屏时钟-电子元件清单BOM.pdf`](hardware/pcb/像素Hub75矩阵屏时钟-电子元件清单BOM.pdf)
+- **表格与 Markdown 版**：[`hardware/pcb/BOM-元件清单.csv`](hardware/pcb/BOM-元件清单.csv) · [`hardware/pcb/BOM-元件清单.md`](hardware/pcb/BOM-元件清单.md)
 
 | 位号 | 元件名称 | 规格参数 | 封装 | 数量 | 说明 |
 |---|---|---|---|---:|---|
@@ -141,9 +143,9 @@ pio run -t upload --upload-port COM10
 
 ### 3D 打印外壳
 
-[`hardware/enclosure/`](hardware/enclosure/) 提供完整参数化 CAD 脚本（Python `manifold3d`）及 Bambu Studio 零支撑双盘 `.3mf` 摆盘文件：
-- **纯平前置按键布局**：6 颗按键与屏幕正面齐平，带 A/B 标识与光敏扩口聚光孔、7 孔蜂鸣器出音网；
-- **全件 0 支撑、卡扣装配**：内置 5 档可折叠三角支架（`10° / 16° / 22° / 28° / 35°`），预留插接排母后的 ESP32-S3 高度空间与 DC/USB-C 插拔通道。
+为方便拓竹切片与一键打印，3D 打印外壳模型（纯平前置 6 键布局、全件 0 支撑、卡扣装配、5 档可折叠仰角支架）请前往 **MakerWorld** 下载：
+
+- 👉 **MakerWorld 外壳模型主页**：[前往 MakerWorld 获取 3D 打印外壳（待替换为专属模型直链）](https://makerworld.com/) *(也可查看 [`hardware/enclosure/README.md`](hardware/enclosure/README.md))*
 
 ---
 
@@ -176,9 +178,11 @@ pio run -t upload --upload-port COM10
   - Sensors & Audio: `LDR1=GPIO1` (`10k` divider), `BZ1=GPIO14` (via `1k` + `S8050` NPN low-side driver; compatible with 5V 12095 active or 16Ω passive buzzer)
   - Expansion: `J4_I2C` on `GPIO2 / GPIO21`
 
-### Bill of Materials (BOM)
+### Bill of Materials (BOM) & 3D Enclosure
 
-See the full itemized table in [`hardware/pcb/BOM-元件清单.md`](hardware/pcb/BOM-元件清单.md) or spreadsheet [`hardware/pcb/BOM-元件清单.csv`](hardware/pcb/BOM-元件清单.csv).
+- **Printable BOM PDF (with Double-Sided Soldering Guide)**: [`hardware/pcb/像素Hub75矩阵屏时钟-电子元件清单BOM.pdf`](hardware/pcb/像素Hub75矩阵屏时钟-电子元件清单BOM.pdf)
+- **Markdown / CSV BOM**: [`hardware/pcb/BOM-元件清单.md`](hardware/pcb/BOM-元件清单.md) · [`hardware/pcb/BOM-元件清单.csv`](hardware/pcb/BOM-元件清单.csv)
+- **3D-Printable Zero-Support Enclosure**: Available on **[MakerWorld](https://makerworld.com/)** (see [`hardware/enclosure/README.md`](hardware/enclosure/README.md)).
 
 ### Build & Flash
 
