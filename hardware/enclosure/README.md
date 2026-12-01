@@ -1,8 +1,8 @@
 # 3D 打印外壳模型 / 3D-Printable Enclosure
 
-本项目的 3D 打印外壳模型（64×64 P2.5 HUB75 超薄屏框 + 纯平前置 6 键主控仓 + 0 支撑卡扣后盖 + 5 档可折叠仰角支架）已统一托管于 **MakerWorld**，本仓库不再直接存放 `.3mf` / `.stl` 打印文件。
+本项目的 3D 打印外壳模型（64×64 P2.5 HUB75 超薄屏框 + 纯平前置 6 键主控仓 + 0 支撑卡扣后盖 + 5 档可折叠仰角支架）已发布于 **MakerWorld**，本仓库不再直接存放 `.3mf` / `.stl` 打印文件。
 
-- 👉 **MakerWorld 模型链接 / MakerWorld Link**: [点击前往 MakerWorld 下载外壳模型](https://makerworld.com/) *(作者发布后可在此替换为具体模型页面直链)*
+- 👉 **MakerWorld 模型链接 / MakerWorld Link**: [HUB75像素时钟 - 免费 3D 打印模型 - MakerWorld](https://makerworld.com.cn/zh/models/3374765-hub75xiang-su-shi-zhong#profileId-3994280)
 
 ## 外壳特点 / Highlights
 - 全件 **0 支撑**，适配 Bambu Studio 双盘直打（推荐 0.20 mm 层高，3–4 层墙，15% 螺旋填充）；
