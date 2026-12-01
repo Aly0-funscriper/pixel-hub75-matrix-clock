@@ -1,0 +1,7 @@
+deps/
+build/
+private/
+*.log
+*.rgb565
+tests/*.exe
+tests/*.asset
