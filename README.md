@@ -71,6 +71,7 @@
 ### 硬件、PCB 工程与引脚定义
 
 PCB 与结构参考文件位于 [`hardware/pcb/`](hardware/pcb/) 目录：
+- **直接打样 Gerber 压缩包（嘉立创 / JLCPCB）**：[`Gerber_PixelClock-S3-Horizontal-6Keys-RevB_2026-12-01.zip`](hardware/pcb/Gerber_PixelClock-S3-Horizontal-6Keys-RevB_2026-12-01.zip)（2 层板 `100×50 mm`，可直接上传板厂一键下单打样）
 - **双面元件焊接与阻容数值图示**：[`PCB双面焊接图示.png`](hardware/pcb/PCB双面焊接图示.png)（标注正反面器件位置、**0603 电阻/电容精确阻容值**及**电源正负极 `+5V / GND`**）
 - **完整装配参考模型**：`01-已装元件PCB-DC朝屏幕长边.3mf`、`01-已装元件PCB-空间占用简化.step`
 - **屏幕 8 孔定位参考板**：`02-屏幕8孔定位参考板.step`、`屏幕8孔坐标.csv`、`屏幕孔位尺寸图.png`
@@ -171,7 +172,7 @@ pio run -t upload --upload-port COM10
 ### Hardware, PCB & Pinout
 
 - **Board**: `99.975 × 50.089 × 1.6 mm` custom carrier PCB for `ESP32-S3-DevKitC-1 (N16R8)` + `64×64 P2.5 HUB75` LED matrix panel.
-- **Files in [`hardware/pcb/`](hardware/pcb/)**: 3MF/STEP populated assembly reference, 8-hole screen mounting reference plate, mounting hole CSVs, full pad/netlist JSON (`eda-usb-pads.json`), and bilingual BOM (`BOM-元件清单.csv` / `BOM-元件清单.md`).
+- **Files in [`hardware/pcb/`](hardware/pcb/)**: Ready-to-manufacture JLCPCB Gerber zip (`Gerber_PixelClock-S3-Horizontal-6Keys-RevB_2026-12-01.zip`), double-sided soldering & R/C value guide (`PCB双面焊接图示.png`), printable 2-page BOM PDF (`像素Hub75矩阵屏时钟-电子元件清单BOM.pdf`), 3MF/STEP populated assembly reference, 8-hole screen mounting reference plate, mounting hole CSVs, full pad/netlist JSON (`eda-usb-pads.json`), and bilingual BOM (`BOM-元件清单.csv` / `BOM-元件清单.md`).
 - **Key Pinout**:
   - HUB75: `R1=4, G1=5, B1=6, R2=7, G2=15, B2=16, A=18, B=8, C=9, D=10, E=17, CLK=13, LAT=11, OE=12`
   - Input: 4-way D-pad ADC resistor ladder on `GPIO3` (`10k` pull-up; `UP=33k`, `RIGHT=10k`, `LEFT=3.3k`, `DOWN=0Ω`), `A_SET=GPIO47`, `B_BACK=GPIO42`
