@@ -1,0 +1,24 @@
+序号,位号(Designator),元件名称(中文),Component (English),规格参数 / 阻容值,封装(Footprint),数量(Qty),连接引脚 / 网络(Net / GPIO),备注(Notes)
+1,PANEL,64×64 P2.5 RGB全彩点阵屏,64x64 P2.5 HUB75 RGB LED Matrix Panel,64×64像素 / 1/32扫 / 160×160mm / 5V,HUB75-16P,1,J2_HUB75 + J3_PWR,屏幕主体，自带HUB75排线与电源线
+2,U1_ESP32,ESP32-S3 开发板,ESP32-S3-DevKitC-1 (N16R8),16MB Flash + 8MB OPI PSRAM / 44脚,2×22P 排针(行距25.4mm),1,主控MCU,建议配母座插接方便拆换
+3,U1_SOCKET,22P 排母,22-Pin Female Header Socket,2.54mm间距 / 单排22P / 塑高8.5mm,1×22P 2.54mm,2,U1_ESP32 两侧,行中心距 25.4mm
+4,J2_HUB75,HUB75 简牛座,2×8P Shrouded Box Header (HUB75),2.54mm间距 16针直插牛角座,2×8P 2.54mm,1,R1=4 G1=5 B1=6 R2=7 G2=15 B2=16 A=18 B=8 C=9 D=10 E=17 CLK=13 LAT=11 OE=12,接LED点阵屏数据排线
+5,J1_DC005,DC 电源插座,DC-005 Power Barrel Jack,5.5×2.1mm 5V直流电源座,DC-005 直插,1,VIN / GND,建议配 5V 3A~4A 电源适配器
+6,J3_PWR,屏幕 5V 供电端子,2-Pin 5V Power Output Terminal,5.08mm间距 2P接线端子/XH座,2P 5.08mm,1,VIN / GND,给64×64点阵屏供电
+7,J4_I2C,I2C 扩展排针,4-Pin I2C Expansion Header,2.54mm间距 4P直插排针,1×4P 2.54mm,1,3V3 / GPIO2 / GPIO21 / GND,预留外接RTC或温湿度传感器
+8,D1_1N5819,肖特基二极管,Schottky Diode 1N5819,40V 1A 防反接/电源隔离,DO-41 直插,1,VIN → 5V_ESP,隔离USB供电与外部5V电源
+9,C1_1000U,电解电容,Electrolytic Capacitor 1000µF,1000µF 10V~16V (Ø10mm),直插 脚距5.08mm,1,VIN / GND,5V主电源储能滤波，防屏幕刷新掉电重启
+10,C2_100N,贴片去耦电容,SMD Ceramic Capacitor 100nF,100nF (0.1µF) 16V+ X7R,0603,1,5V_ESP / GND,ESP32供电退耦
+11,C_ADC,ADC 滤波电容,SMD Ceramic Capacitor 100nF,100nF (0.1µF) 16V+ X7R,0603,1,BTN_ADC(GPIO3) / GND,四向按键ADC分压去抖滤波
+12,UP/DOWN/LEFT/RIGHT/A_SET/B_BACK,轻触按键开关,Tactile Push Button Switch,6×6mm 四脚直插微动开关(含帽高~8.4mm),6×6mm 4P直插,6,UP/DOWN/LEFT/RIGHT→GPIO3分压; A_SET=GPIO47; B_BACK=GPIO42,前置六键控制（上/下/左/右/A确认/B返回）
+13,R_PULL,ADC 上拉电阻,SMD Resistor 10kΩ,10kΩ ±1%,0603,1,3V3 → BTN_ADC(GPIO3),ADC按键分压上拉
+14,R_UP,上键分压电阻,SMD Resistor 33kΩ,33kΩ ±1%,0603,1,UP → GND,DOWN键直接0Ω接地
+15,R_RIGHT,右键分压电阻,SMD Resistor 10kΩ,10kΩ ±1%,0603,1,RIGHT → GND,ADC分压梯形网络
+16,R_LEFT,左键分压电阻,SMD Resistor 3.3kΩ,3.3kΩ ±1%,0603,1,LEFT → GND,ADC分压梯形网络
+17,LDR1,光敏电阻,Photoresistor (LDR),GL5528 / Ø5mm 直插光敏电阻,直插 脚距3.4mm,1,3V3 → GPIO1,自动亮度环境光检测
+18,R2_LDR,光敏分压电阻,SMD Resistor 10kΩ,10kΩ ±1%,0603,1,GPIO1 → GND,与LDR1组成分压电路（光越强ADC越高）
+19,BZ1,5V 蜂鸣器,5V Buzzer (Active / Optional Passive),Ø12×9.5mm 脚距7.6mm（默认有源；可原位换16Ω无源）,12095 直插,1,VIN → BZ_N,默认有源节奏音效；换无源可支持PWM变调
+20,Q1_S8050,NPN 三极管,NPN Transistor S8050,40V 0.5A~1.5A 低侧驱动,TO-92 直插,1,B=BZ_B C=BZ_N E=GND,驱动蜂鸣器BZ1
+21,R1_BZ,三极管基极限流电阻,SMD Resistor 1kΩ,1kΩ ±5%,0603,1,GPIO14 → BZ_B,限制Q1_S8050基极电流
+22,PSU,5V 直流电源适配器,5V 3A~4A DC Power Supply,5V 3A~4A / 5.5×2.1mm 内正外负,外置配件,1,接入 J1_DC005,建议足额3A以上以保证高亮度稳定
+23,SCREWS,M2.5 / M3 紧固螺丝（可选）,M2.5×6 / M3×6 Wafer-Head Screws,M2.5×6 沉头/平头螺丝（外壳支持0螺丝卡扣装）,五金件,4~6,P2/P3 PCB柱及屏幕背孔,外壳已自带定位销与卡扣，螺丝为可选加固
