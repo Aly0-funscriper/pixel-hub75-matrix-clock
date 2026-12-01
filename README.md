@@ -144,9 +144,9 @@ pio run -t upload --upload-port COM10
 
 ### 3D 打印外壳
 
-为方便拓竹切片与一键打印，3D 打印外壳模型（纯平前置 6 键布局、全件 0 支撑、卡扣装配、5 档可折叠仰角支架）请前往 **MakerWorld** 下载：
+为方便拓竹切片与一键打印，3D 打印外壳模型（纯平前置 6 键布局、全件 0 支撑、卡扣装配、5 档可折叠仰角支架）请前往 **MakerWorld** 免费下载：
 
-- 👉 **MakerWorld 外壳模型主页**：[前往 MakerWorld 获取 3D 打印外壳（待替换为专属模型直链）](https://makerworld.com/) *(也可查看 [`hardware/enclosure/README.md`](hardware/enclosure/README.md))*
+- 👉 **MakerWorld 模型直链**：[HUB75像素时钟 - 免费 3D 打印模型 - MakerWorld](https://makerworld.com.cn/zh/models/3374765-hub75xiang-su-shi-zhong#profileId-3994280) *(也可查看 [`hardware/enclosure/README.md`](hardware/enclosure/README.md))*
 
 ---
 
@@ -183,7 +183,7 @@ pio run -t upload --upload-port COM10
 
 - **Printable BOM PDF (with Double-Sided Soldering Guide)**: [`hardware/pcb/像素Hub75矩阵屏时钟-电子元件清单BOM.pdf`](hardware/pcb/像素Hub75矩阵屏时钟-电子元件清单BOM.pdf)
 - **Markdown / CSV BOM**: [`hardware/pcb/BOM-元件清单.md`](hardware/pcb/BOM-元件清单.md) · [`hardware/pcb/BOM-元件清单.csv`](hardware/pcb/BOM-元件清单.csv)
-- **3D-Printable Zero-Support Enclosure**: Available on **[MakerWorld](https://makerworld.com/)** (see [`hardware/enclosure/README.md`](hardware/enclosure/README.md)).
+- **3D-Printable Zero-Support Enclosure**: Download free on **[MakerWorld — HUB75 Pixel Clock](https://makerworld.com.cn/zh/models/3374765-hub75xiang-su-shi-zhong#profileId-3994280)** (see [`hardware/enclosure/README.md`](hardware/enclosure/README.md)).
 
 ### Build & Flash
 
