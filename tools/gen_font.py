@@ -2,7 +2,7 @@ from pathlib import Path
 from PIL import Image,ImageFont,ImageDraw
 R=Path(__file__).resolve().parents[1];F=R/'firmware/PixelClock'
 chars=set(chr(c) for c in range(32,127))
-for p in F.glob('*.cpp'):
+for p in list(F.glob('*.cpp'))+[F/'weather.h']:
  chars.update(c for c in p.read_text(encoding='utf8') if ord(c)>127)
 font=ImageFont.truetype(str(R/'assets/BoutiqueBitmap7x7.ttf'),8)
 lines=['#pragma once','#include <stdint.h>','struct PixelGlyph{uint32_t cp;uint8_t advance;uint8_t rows[8];};','static const PixelGlyph PIXEL_FONT[]={']
