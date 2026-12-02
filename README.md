@@ -8,7 +8,7 @@
 >
 > **开源非商用声明 / Non-Commercial Open-Source License**: 本仓库的所有原创固件代码、PCB 机械与网表工程文件、BOM 元件清单及 3D 打印外壳均采用 **[CC BY-NC-SA 4.0（署名-非商业性使用-相同方式共享）](LICENSE)** 协议开源，**仅供个人学习、DIY 复刻与交流，严禁用于任何形式的商业售卖或商业量产**。
 >
-> **版权合规说明 / IP Notice**: 为避免第三方角色版权争议，本公开仓库已移除所有第三方 IP 角色表盘资源，仅保留 19 款原创程序化像素动态表盘。
+> **版权合规说明 / IP Notice**: 为避免第三方角色及游戏贴图版权争议，本公开仓库已移除所有第三方 IP 资源，仅保留 **28 款完全原创的程序化 64×64 像素动态表盘**。
 
 ---
 
@@ -33,9 +33,19 @@
 
 ### 固件核心特性
 
-1. **19 款原创 64×64 像素动态表盘**
-   - 内置 19 款全动态像素场景表盘：`樱花 (Sakura)`、`冒险 (Quest)`、`方块 (Blocks)`、`乒乓 (Pong)`、`贪吃蛇 (Snake)`、`水族馆 (Aquarium)`、`城市 (City)`、`月夜 (Moon)`、`飞船 (Shooter)`、`指针 (Analog)`、`稻田 (Paddy)`、`雨巷 (Rain)`、`猫咪 (Cat)`、`屋顶 (Rooftop)`、`海鸥 (Gulls)`、`车站 (Station)`、`窗景 (Windows)`、`拱门 (Arch)`、`电线杆 (Pole)`。
-   - 支持昼夜天色渐变、月相计算与平滑像素动画；开机直接点亮表盘，不因等待联网而黑屏卡顿。
+1. **28 款原创 64×64 高帧率可互动动态表盘（含 9 款全新拟真/物理场景）**
+   - **19 款经典表盘全面重构升级（细节增强 + 专属 B 键趣味互动）**：`樱花 (Sakura)`、`冒险 (Quest)`、`方块 (Blocks)`、`乒乓 (Pong)`、`贪吃蛇 (Snake)`、`水族馆 (Aquarium)`、`城市 (City)`、`月夜 (Moon)`、`飞船 (Shooter)`、`指针 (Analog)`、`稻田 (Paddy)`、`雨巷 (Rain)`、`猫咪 (Cat)`、`屋顶 (Rooftop)`、`海鸥 (Gulls)`、`车站 (Station)`、`窗景 (Windows)`、`拱门 (Arch)`、`电线杆 (Pole)`。
+   - **9 款全新高帧率拟真与物理特效表盘（支持专属上键菜单与天气联动）**：
+     - `夜雨 (NightRain)`：3 层视差雨丝、路灯体积光锥、湿润路面涟漪与双闪闪电（支持 Open-Meteo 天气联动）；
+     - `水滩 (Puddle)`：俯视角湿水泥水滩，实时二维波动方程水波折射、落叶与水波扭曲数字；
+     - `泳池 (Pool)`：阳光双波干涉焦散光网 + 多节摆尾锦鲤与池底偏移柔影；
+     - `极光 (Aurora)`：3 层垂直流动极光帷幕 + 雪峰剪影 + 实时波纹湖面倒影 + 流星雨；
+     - `霓虹巷 (CyberAlley)`：青粉/金蓝/赛博绿闪烁霓虹竖牌、飞车光轨、蒸汽与湿润倒影；
+     - `樱鸟居 (SakuraTorii)`：暮色/夜樱/晴昼朱红鸟居、池水倒影与飘飞樱吹雪；
+     - `电车 (SunsetTrain)`：多层视差日落电车窗景、富士山剪影、疾驰电线杆与摇晃吊环；
+     - `云海 (CloudSea)`：飞机舷窗透视翻涌云海、日出金云/星空薄暮与机翼双闪红航灯；
+     - `月浪 (MoonWave)`：浮世绘风格四层普鲁士蓝涌浪、飞溅浪花与金/赤/蓝大满月。
+   - 开机直接点亮表盘，不因等待联网而黑屏卡顿。
 2. **针对外壳深孔优化的 LDR 光敏自动亮度**
    - 内置滑动滤波与外壳适配默认阈值（`15..800`，解决光敏电阻装入外壳进光孔后读数偏低、画面过暗的问题）。
    - 在时钟 **`设置 → 阈值`** 中可直接用左右键按 `50` 步进实时调整光敏上限（`150..3000`，断电保存至 NVS），选中 `光敏` 或 `阈值` 时屏幕底行**实时显示 `光:<ADC> 亮:<输出亮度>`**，无需重新编译固件即可现场校准。
@@ -53,16 +63,22 @@
    - 支持手机直连设备热点 `PixelClock-XXXX`（自动弹出 Captive Portal 配网页面 `http://192.168.4.1/`），无需云账号；
    - 联网完成 NTP 校时与天气更新后自动进入 Wi-Fi 省电待机（每 15 分钟自动唤醒同步），大幅降低 RF 干扰与发热；
    - 提供局域网 `/api/v1/state`、`/api/v1/config`、`/api/v1/alarms`、`/api/v1/weather` 等完整 HTTP JSON 接口。
-6. **显示稳定性与硬件适配**
-   - 修正 8 MHz HUB75 时钟分频，降低 `CLK`/`LAT` 引脚驱动强度（`GPIO_DRIVE_CAP_0`）减少长排线串扰与闪点；
+6. **372 Hz 护眼高刷与硬件 VSYNC 双缓冲抗闪**
+   - 升级 **16 MHz HUB75 时钟 + 原生 6-bit RGB565 色深 + `min_refresh_rate = 240`**，实测整屏刷新率达 **`372 Hz`**，肉眼观感柔和护眼，手机拍摄显著消除滚动黑条频闪；
+   - 开启 **硬件 VSYNC 双缓冲（`double_buff = true` + `flipDMABuffer()`）** 并将全部 HUB75 引脚设为均衡抗噪强度 **`GPIO_DRIVE_CAP_1 (10 mA)`**，根除高亮度下的像素噪点与画面撕裂；
    - 支持 **`0°/90°/180°/270°` 旋转**与 **RGB/RBG 色序切换**；开机按住 `B` 键可进入三页屏幕硬件自检模式。
 
 ---
 
 ### 按键与交互说明
 
-- **表盘界面**：`左/右` 切换表盘；`上` 打开月历；`下` 打开闹钟列表；`A (SET)` / `B (BACK)` 打开主菜单
-- **主菜单**：`上/下` 选择功能（表盘 / 日历 / 天气 / 闹钟 / 联网 / 设置），`A` 确认，`B` 返回表盘
+- **表盘界面**：
+  - `左 / 右`：切换表盘（共 28 款）
+  - **`B (BACK)`**：**表盘实时趣味互动键**（如：水族馆撒鱼粮、猫咪弹毛线球冒爱心、指针换表盘配色并 360° 飞返扫秒、勇者斩出金色剑气、乒乓火球暴走、贪吃蛇彩虹加速、车站立刻召特快列车、屋顶放飞孔明灯、夜雨/水滩触发闪电等）
+  - **`上 (UP)`**：打开**当前表盘的专属效果菜单**（9 款新场景表盘各显示独立选项并保存 NVS；传统表盘直接打开表盘选择列表）
+  - `下 (DOWN)`：快捷打开月历（在月历再按 `下` 进闹钟列表）
+  - `A (SET)`：打开主菜单
+- **菜单 / 设置 / 日历 / 闹钟 / 专属表盘设置等非表盘界面**：`B` 键统一为**返回**，`A` 键确认
 - **设置菜单（7 项滚屏）**：`亮度` → `旋转` → `色序` → `光敏 开/关` → `阈值` → `音效 开/关` → `报时 开/关`
 - **闹钟响起**：按 `A` 稍后提醒（贪睡），按其余任意键停止
 
@@ -86,7 +102,7 @@ PCB 与结构参考文件位于 [`hardware/pcb/`](hardware/pcb/) 目录：
 |---|---|---|---|
 | **HUB75 数据** | `R1 / G1 / B1 / R2 / G2 / B2` | `4 / 5 / 6 / 7 / 15 / 16` | 64×64 P2.5 1/32 扫 |
 | **HUB75 行选** | `A / B / C / D / E` | `18 / 8 / 9 / 10 / 17` | 5 线地址支持 64 行 |
-| **HUB75 控制** | `CLK / LAT / OE` | `13 / 11 / 12` | 8 MHz，低驱动强度抗干扰 |
+| **HUB75 控制** | `CLK / LAT / OE` | `13 / 11 / 12` | 16 MHz (`372 Hz` 高刷)，CAP_1 均衡抗噪驱动 |
 | **六键输入** | `UP / DOWN / LEFT / RIGHT` | `GPIO3` (ADC 分压) | 10k 上拉；上 33k / 右 10k / 左 3.3k / 下 0Ω |
 | **功能键** | `A_SET / B_BACK` | `47 / 42` | 内部上拉，低电平触发 |
 | **光敏电阻** | `LDR1` | `GPIO1` (ADC) | 3.3V—LDR1—GPIO1—10k—GND |
@@ -128,9 +144,9 @@ PCB 与结构参考文件位于 [`hardware/pcb/`](hardware/pcb/) 目录：
 ### 编译与烧录指南
 
 #### 方式一：直接烧录预编译整包固件（推荐）
-使用 `esptool` 将 [`bin/PixelClock-OpenSource-v1.1.0-FULL-0x0.bin`](bin/PixelClock-OpenSource-v1.1.0-FULL-0x0.bin) 烧录到 `0x0` 地址：
+使用 `esptool` 将 [`bin/PixelClock-OpenSource-v1.2.0-FULL-0x0.bin`](bin/PixelClock-OpenSource-v1.2.0-FULL-0x0.bin) 烧录到 `0x0` 地址：
 ```bash
-esptool.py --chip esp32s3 --port COM10 --baud 460800 write_flash 0x0 bin/PixelClock-OpenSource-v1.1.0-FULL-0x0.bin
+esptool.py --chip esp32s3 --port COM10 --baud 460800 write_flash 0x0 bin/PixelClock-OpenSource-v1.2.0-FULL-0x0.bin
 ```
 
 #### 方式二：PlatformIO 从源码编译
@@ -156,7 +172,10 @@ pio run -t upload --upload-port COM10
 
 **Pixel HUB75 Matrix Clock** is an ESP32-S3 firmware, custom PCB mechanical/netlist package, and zero-support 3D-printable enclosure inspired by the upstream prototype **[jnthas/clockwise](https://github.com/jnthas/clockwise)**.
 
-- **19 Original 64×64 Animated Pixel Clock Faces**: `Sakura`, `Quest`, `Blocks`, `Pong`, `Snake`, `Aquarium`, `City`, `Moon`, `Shooter`, `Analog`, `Paddy`, `Rain`, `Cat`, `Rooftop`, `Gulls`, `Station`, `Windows`, `Arch`, and `Pole` (third-party IP character faces are intentionally excluded from this public release).
+- **28 Original 64×64 Interactive Animated Clock Faces**:
+  - 19 upgraded classic procedural faces (`Sakura`, `Quest`, `Blocks`, `Pong`, `Snake`, `Aquarium`, `City`, `Moon`, `Shooter`, `Analog`, `Paddy`, `Rain`, `Cat`, `Rooftop`, `Gulls`, `Station`, `Windows`, `Arch`, `Pole`) with enriched environmental details and live **`B`-key interactive easter eggs**;
+  - 9 brand-new high-framerate physics/scenic faces (`NightRain`, `Puddle` 2D wave-equation concrete puddle, `Pool` sunlit caustics + koi, `Aurora` lake mirror, `CyberAlley`, `SakuraTorii`, `SunsetTrain`, `CloudSea`, and `MoonWave`), each with its own **dedicated `UP`-key effects menu** persisted in NVS (all third-party copyrighted IP assets are excluded from this public release).
+- **372 Hz High-Refresh Anti-Flicker & Hardware VSYNC Double Buffering**: `16 MHz` HUB75 clock with native 6-bit RGB565 DMA depth (`372 Hz` measured refresh rate), hardware VSYNC double buffering (`double_buff = true`), and balanced `GPIO_DRIVE_CAP_1 (10 mA)` drive strength to eliminate eye-strain flicker, camera rolling-shutter banding, and high-brightness pixel sparkle.
 - **Enclosure-Tuned LDR Auto-Brightness**: Smoothed ambient light scaling calibrated for deep-aperture enclosures (`15..800` default ADC range), with **on-device threshold tuning (`150..3000`, step 50)** and **live `ADC / Output` telemetry** directly inside the `Settings` menu (persisted to NVS).
 - **Non-Blocking Active Buzzer SFX & Daytime Hourly Chime**:
   - Crisp short-pulse tactile feedback for D-pad (`18 ms`), Confirm (`A`), Back (`B`), boot jingle, and NTP sync confirmation (`buzzer_sfx.h`);
@@ -167,7 +186,7 @@ pio run -t upload --upload-port COM10
   - Boots straight to the watch face without blocking on Wi-Fi;
   - Built-in SoftAP (`PixelClock-XXXX`) with Captive Portal at `http://192.168.4.1/`, NTP time sync, 3-day Open-Meteo weather forecast, monthly calendar, and 8 configurable alarms;
   - Automatic Wi-Fi power-saving standby between 15-minute sync windows to minimize heat and RF noise.
-- **Display Stability**: 8 MHz HUB75 timing with reduced `CLK`/`LAT` drive strength (`GPIO_DRIVE_CAP_0`), `0°/90°/180°/270°` rotation, RGB/RBG channel swap, and hold-`B`-on-boot 3-page panel diagnostic mode.
+- **Display Controls**: `0°/90°/180°/270°` rotation, RGB/RBG channel swap, `B`-key live face interactions (`B` acts as Back in all menus), and hold-`B`-on-boot 3-page panel diagnostic mode.
 
 ### Hardware, PCB & Pinout
 
@@ -189,7 +208,7 @@ pio run -t upload --upload-port COM10
 
 - **Prebuilt merged binary (`0x0`)**:
   ```bash
-  esptool.py --chip esp32s3 --port COM10 --baud 460800 write_flash 0x0 bin/PixelClock-OpenSource-v1.1.0-FULL-0x0.bin
+  esptool.py --chip esp32s3 --port COM10 --baud 460800 write_flash 0x0 bin/PixelClock-OpenSource-v1.2.0-FULL-0x0.bin
   ```
 - **Build from source (PlatformIO)**:
   ```bash
