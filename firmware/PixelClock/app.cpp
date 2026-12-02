@@ -18,6 +18,7 @@
 #include "brightness.h"
 #include "buzzer_sfx.h"
 #include "faces.h"
+#include "original_gfx.h"
 using namespace clockcore;
 ClockConfig cfg;
 GFXcanvas16 canvas(64,64);
@@ -38,7 +39,29 @@ static bool displayTest=false;
 static unsigned displayTestPage=0;
 static uint32_t disableWiFiAt=0;
 static int64_t savedEpoch=0;
-static int alarmIndex=0,menu=0,setting=0,faceSelection=0;
+static int alarmIndex=0,menu=0,setting=0,faceSelection=0,faceSetting=0;
+static void saveRainConfig(){
+ prefs.putUChar("rainMode",ogfx::g_rainCtrl.mode);
+ prefs.putBool("rainBolt",ogfx::g_rainCtrl.lightning);
+ prefs.putBool("puddleTxt",ogfx::g_rainCtrl.rippleText);
+}
+static void saveFaceFx(){
+ prefs.putBytes("faceFx",&ogfx::g_faceFx,sizeof(ogfx::g_faceFx));
+}
+static int faceFxMenuCount(unsigned face){
+ switch(face){
+  case 19: return 2; // 夜雨: 雨量, 闪电
+  case 20: return 3; // 水滩: 雨量, 闪电, 水波字
+  case 21: return 3; // 泳池: 锦鲤, 波光, 联动
+  case 22: return 3; // 极光: 配色, 流星, 倒影
+  case 23: return 3; // 霓虹巷: 霓虹, 雨势, 飞车
+  case 24: return 2; // 樱鸟居: 时段, 风势
+  case 25: return 2; // 电车: 窗景, 车速
+  case 26: return 2; // 云海: 天色, 航灯
+  case 27: return 3; // 月浪: 浪高, 月色, 浪花
+  default: return 0;
+ }
+}
 static unsigned lastFace=FACE_COUNT;
 static uint32_t faceStarted=0;
 static AlarmEditor alarmEditor;
@@ -67,7 +90,7 @@ static WeatherData weather;
 static int weatherPage=0;
 static bool weatherFetchDue=false;
 static uint32_t nextWeatherFetch=0;
-enum Screen{FACE,MENU,CALENDAR,WEATHER,ALARM_LIST,ALARM_EDIT,NETWORK,SETTINGS,FACE_PICK};
+enum Screen{FACE,MENU,CALENDAR,WEATHER,ALARM_LIST,ALARM_EDIT,NETWORK,SETTINGS,FACE_PICK,FACE_SETTINGS};
 static Screen screen=FACE;
 static String notice;
 static uint32_t noticeUntil=0;
@@ -181,6 +204,7 @@ static void status(){
  d["autoBrightness"]=autoBrightness;d["effectiveBrightness"]=effectiveBrightness;d["lightAdc"]=lightAdc;
  d["ldrLow"]=ldrLow;d["ldrHigh"]=ldrHigh;
  d["soundEnabled"]=soundEnabled;d["hourlyChime"]=hourlyChime;
+ d["rainMode"]=ogfx::g_rainCtrl.mode;d["rainLightning"]=ogfx::g_rainCtrl.lightning;d["puddleRippleText"]=ogfx::g_rainCtrl.rippleText;
  d["brightness"]=cfg.brightness;d["rotation"]=cfg.rotation;d["swapGB"]=cfg.swapGB;d["clockPhase"]=cfg.clockPhase;
  d["utcOffsetMinutes"]=cfg.utcOffsetMinutes;d["snoozeMinutes"]=cfg.snoozeMinutes;d["face"]=cfg.face;
  JsonArray faces=d["faces"].to<JsonArray>();for(unsigned i=0;i<FACE_COUNT;i++){JsonObject f=faces.add<JsonObject>();f["id"]=i;f["key"]=faceKey(i);f["name"]=faceName(i);}
@@ -205,6 +229,9 @@ static void setupAPI(){
   if(!d["autoBrightness"].isNull()&&!d["autoBrightness"].is<bool>()){error(400,"自动亮度设置无效");return;}
   if(!d["soundEnabled"].isNull()&&!d["soundEnabled"].is<bool>()){error(400,"音效设置无效");return;}
   if(!d["hourlyChime"].isNull()&&!d["hourlyChime"].is<bool>()){error(400,"整点报时设置无效");return;}
+  if(!d["rainMode"].isNull()&&!integer(d["rainMode"],0,3)){error(400,"雨量模式超出范围");return;}
+  if(!d["rainLightning"].isNull()&&!d["rainLightning"].is<bool>()){error(400,"闪电设置无效");return;}
+  if(!d["puddleRippleText"].isNull()&&!d["puddleRippleText"].is<bool>()){error(400,"水波文字设置无效");return;}
   if(!d["ldrLow"].isNull()&&!integer(d["ldrLow"],0,2000)){error(400,"光敏下限超出范围");return;}
   if(!d["ldrHigh"].isNull()&&!integer(d["ldrHigh"],150,4095)){error(400,"光敏上限超出范围");return;}
   int nextLow=d["ldrLow"]|ldrLow,nextHigh=d["ldrHigh"]|ldrHigh;
@@ -213,10 +240,13 @@ static void setupAPI(){
   autoBrightness=d["autoBrightness"]|autoBrightness;
   soundEnabled=d["soundEnabled"]|soundEnabled;
   hourlyChime=d["hourlyChime"]|hourlyChime;
+  ogfx::g_rainCtrl.mode=(uint8_t)(d["rainMode"]|(int)ogfx::g_rainCtrl.mode);
+  ogfx::g_rainCtrl.lightning=d["rainLightning"]|ogfx::g_rainCtrl.lightning;
+  ogfx::g_rainCtrl.rippleText=d["puddleRippleText"]|ogfx::g_rainCtrl.rippleText;
   if(!soundEnabled)buzzer.stop();
   next.brightness=d["brightness"]|next.brightness;next.rotation=d["rotation"]|next.rotation;next.face=d["face"]|next.face;
   next.snoozeMinutes=d["snoozeMinutes"]|next.snoozeMinutes;next.utcOffsetMinutes=d["utcOffsetMinutes"]|next.utcOffsetMinutes;next.swapGB=d["swapGB"]|next.swapGB;
-  cfg=next;timezone();saveAutoBrightness();saveSoundConfig();save();status();
+  cfg=next;timezone();saveAutoBrightness();saveSoundConfig();saveRainConfig();save();status();
  });
  server.on("/api/v1/alarms",HTTP_PUT,[]{
   if(!authorized())return;JsonDocument d;if(!readJson(d))return;JsonArray a=d["alarms"].as<JsonArray>();
@@ -301,16 +331,84 @@ static void keyAction(Key k){
  if(displayTest){if(k==BACK){displayTest=false;screen=FACE;}else if(k==CONFIRM)displayTestPage=(displayTestPage+1)%3;return;}
  if(alarmEngine.active>=0){if(k==CONFIRM)alarmEngine.snooze(time(nullptr),cfg.snoozeMinutes);else alarmEngine.dismiss();alarmOff();return;}
  if(screen==ALARM_EDIT){auto result=alarmEditor.handle(k,cfg.alarms[alarmIndex]);if(result==AlarmEditor::SAVE){save();playSfx(SFX_CONFIRM);}else if(result==AlarmEditor::LEAVE){screen=ALARM_LIST;playSfx(SFX_BACK);}else playSfx(k==CONFIRM?SFX_CONFIRM:SFX_TICK);return;}
- if(k==BACK){screen=screen==FACE?MENU:FACE;playSfx(SFX_BACK);return;}
+ if(k==BACK){
+  if(screen==FACE){
+   ogfx::g_faceAction.faceId=cfg.face;
+   ogfx::g_faceAction.nonce++;
+   ogfx::g_faceAction.lastMs=millis();
+   if(cfg.face==19||cfg.face==20)ogfx::g_rainCtrl.boltNonce++;
+   playSfx(SFX_CONFIRM);
+   return;
+  }
+  screen=FACE;playSfx(SFX_BACK);return;
+ }
  if(!(screen==SETTINGS&&(setting==5||setting==6)&&(k==LEFT||k==RIGHT)))playSfx(k==CONFIRM?SFX_CONFIRM:SFX_TICK);
  tm now=localNow();
  switch(screen){
  case FACE:
   if(k==CONFIRM)screen=MENU;
-  else if(k==UP){screen=CALENDAR;calendarYear=now.tm_year+1900;calendarMonth=now.tm_mon+1;}
-  else if(k==DOWN)screen=ALARM_LIST;
+  else if(k==UP){
+   if(faceFxMenuCount(cfg.face)>0){faceSetting=0;screen=FACE_SETTINGS;}
+   else{faceSelection=cfg.face;screen=FACE_PICK;}
+  }
+  else if(k==DOWN){screen=CALENDAR;calendarYear=now.tm_year+1900;calendarMonth=now.tm_mon+1;}
   else if(k==LEFT||k==RIGHT){cfg.face=(cfg.face+(k==RIGHT?1:(FACE_COUNT-1)))%FACE_COUNT;save();}
   break;
+ case FACE_SETTINGS:{
+  int cnt=faceFxMenuCount(cfg.face);
+  if(cnt<=0){screen=FACE;break;}
+  if(k==UP)faceSetting=(faceSetting+cnt-1)%cnt;
+  if(k==DOWN)faceSetting=(faceSetting+1)%cnt;
+  if(k==LEFT||k==RIGHT){
+   int d=k==RIGHT?1:-1;
+   auto& fx=ogfx::g_faceFx;
+   switch(cfg.face){
+    case 19: // 夜雨
+     if(faceSetting==0){ogfx::g_rainCtrl.mode=(uint8_t)((ogfx::g_rainCtrl.mode+4+d)%4);saveRainConfig();}
+     else{ogfx::g_rainCtrl.lightning=!ogfx::g_rainCtrl.lightning;if(ogfx::g_rainCtrl.lightning)ogfx::g_rainCtrl.boltNonce++;saveRainConfig();}
+     break;
+    case 20: // 水滩
+     if(faceSetting==0){ogfx::g_rainCtrl.mode=(uint8_t)((ogfx::g_rainCtrl.mode+4+d)%4);saveRainConfig();}
+     else if(faceSetting==1){ogfx::g_rainCtrl.lightning=!ogfx::g_rainCtrl.lightning;if(ogfx::g_rainCtrl.lightning)ogfx::g_rainCtrl.boltNonce++;saveRainConfig();}
+     else{ogfx::g_rainCtrl.rippleText=!ogfx::g_rainCtrl.rippleText;saveRainConfig();}
+     break;
+    case 21: // 泳池
+     if(faceSetting==0)fx.poolKoi=(uint8_t)((fx.poolKoi+4+d)%4);
+     else if(faceSetting==1)fx.poolCaustic=(uint8_t)((fx.poolCaustic+3+d)%3);
+     else fx.poolDayAuto=!fx.poolDayAuto;
+     saveFaceFx();break;
+    case 22: // 极光
+     if(faceSetting==0)fx.auroraPal=(uint8_t)((fx.auroraPal+3+d)%3);
+     else if(faceSetting==1)fx.auroraMeteor=(uint8_t)((fx.auroraMeteor+3+d)%3);
+     else fx.auroraReflect=!fx.auroraReflect;
+     saveFaceFx();break;
+    case 23: // 霓虹巷
+     if(faceSetting==0)fx.cyberTheme=(uint8_t)((fx.cyberTheme+3+d)%3);
+     else if(faceSetting==1)fx.cyberRain=(uint8_t)((fx.cyberRain+3+d)%3);
+     else fx.cyberTraffic=!fx.cyberTraffic;
+     saveFaceFx();break;
+    case 24: // 樱鸟居
+     if(faceSetting==0)fx.sakuraTime=(uint8_t)((fx.sakuraTime+4+d)%4);
+     else fx.sakuraWind=(uint8_t)((fx.sakuraWind+3+d)%3);
+     saveFaceFx();break;
+    case 25: // 电车
+     if(faceSetting==0)fx.trainTime=(uint8_t)((fx.trainTime+4+d)%4);
+     else fx.trainSpeed=(uint8_t)((fx.trainSpeed+3+d)%3);
+     saveFaceFx();break;
+    case 26: // 云海
+     if(faceSetting==0)fx.cloudMode=(uint8_t)((fx.cloudMode+4+d)%4);
+     else fx.cloudStrobe=!fx.cloudStrobe;
+     saveFaceFx();break;
+    case 27: // 月浪
+     if(faceSetting==0)fx.waveSwell=(uint8_t)((fx.waveSwell+3+d)%3);
+     else if(faceSetting==1)fx.waveStyle=(uint8_t)((fx.waveStyle+3+d)%3);
+     else fx.waveSpray=!fx.waveSpray;
+     saveFaceFx();break;
+   }
+  }
+  if(k==CONFIRM){screen=FACE;saveRainConfig();saveFaceFx();}
+  break;
+ }
  case MENU:
   if(k==UP)menu=(menu+5)%6;if(k==DOWN)menu=(menu+1)%6;
   if(k==CONFIRM){const Screen targets[]={FACE_PICK,CALENDAR,WEATHER,ALARM_LIST,NETWORK,SETTINGS};screen=targets[menu];setting=0;weatherPage=0;faceSelection=cfg.face;calendarYear=now.tm_year+1900;calendarMonth=now.tm_mon+1;}break;
@@ -322,8 +420,10 @@ static void keyAction(Key k){
   if(k==RIGHT||k==DOWN)faceSelection=(faceSelection+1)%FACE_COUNT;
   if(k==CONFIRM){cfg.face=faceSelection;save();screen=FACE;}break;
  case CALENDAR:
-  if(k==LEFT||k==UP){if(--calendarMonth<1){calendarMonth=12;calendarYear--;}}
-  if(k==RIGHT||k==DOWN){if(++calendarMonth>12){calendarMonth=1;calendarYear++;}}
+  if(k==LEFT){if(--calendarMonth<1){calendarMonth=12;calendarYear--;}}
+  if(k==RIGHT){if(++calendarMonth>12){calendarMonth=1;calendarYear++;}}
+  if(k==DOWN){screen=ALARM_LIST;break;}
+  if(k==UP){screen=FACE;break;}
   if(k==CONFIRM){calendarYear=now.tm_year+1900;calendarMonth=now.tm_mon+1;}calendarYear=constrain(calendarYear,2020,2199);break;
  case ALARM_LIST:
   if(k==UP||k==LEFT)alarmIndex=(alarmIndex+7)%8;if(k==DOWN||k==RIGHT)alarmIndex=(alarmIndex+1)%8;
@@ -343,7 +443,92 @@ static void title(const char*s){canvas.fillScreen(0x0863);canvas.drawFastHLine(0
 static void row(int y,const String&s,bool selected){if(selected){canvas.fillRect(2,y-1,60,10,0x1949);canvas.fillTriangle(3,y+2,3,y+6,6,y+4,GOLD);}small(s,9,y,selected?WHITE:DIM);}
 static void render(){
  tm t=localNow();bool valid=saneTime(time(nullptr));canvas.setRotation(0);
- if(screen==FACE){if(lastFace!=cfg.face){lastFace=cfg.face;faceStarted=millis();}renderFace(canvas,cfg.face,t,valid,millis()-faceStarted);}
+ if(screen==FACE){
+  ogfx::g_rainCtrl.weatherValid=weather.valid;
+  ogfx::g_rainCtrl.weatherCode=weather.code;
+  ogfx::g_rainCtrl.windSpeed=weather.wind;
+  ogfx::g_rainCtrl.isDay=weather.isDay;
+  if(lastFace!=cfg.face){lastFace=cfg.face;faceStarted=millis();}
+  renderFace(canvas,cfg.face,t,valid,millis()-faceStarted);
+ }
+ else if(screen==FACE_SETTINGS){
+  const auto& fx=ogfx::g_faceFx;
+  static const char* const RM_NAMES[4]={"自动","小雨","中雨","暴雨"};
+  static const char* const KOI_NAMES[4]={"无鱼","1条","2条","3条"};
+  static const char* const CAUST_NAMES[3]={"柔和","标准","强烈"};
+  static const char* const AUR_NAMES[3]={"翡翠","冰青","绯红"};
+  static const char* const MET_NAMES[3]={"关","适中","频繁"};
+  static const char* const CYB_NAMES[3]={"青粉","金蓝","毒绿"};
+  static const char* const CRAIN_NAMES[3]={"关","微雨","大雨"};
+  static const char* const SAK_T[4]={"暮色","夜樱","晴昼","自动"};
+  static const char* const SAK_W[3]={"微风","中等","吹雪"};
+  static const char* const TRN_T[4]={"日落","夜景","晴空","自动"};
+  static const char* const TRN_S[3]={"慢行","标准","疾驰"};
+  static const char* const CLD_M[4]={"日出","星空","晴昼","自动"};
+  static const char* const WAV_H[3]={"平缓","标准","巨浪"};
+  static const char* const WAV_C[3]={"金月","赤月","蓝月"};
+  const char* hdr="表盘设置";
+  String rows[3];int cnt=faceFxMenuCount(cfg.face);
+  String foot="左右切换 A返回";uint16_t footCol=DIM;
+  switch(cfg.face){
+   case 19:
+    hdr="夜雨设置";
+    rows[0]=String("雨量 ")+RM_NAMES[ogfx::g_rainCtrl.mode&3];
+    rows[1]=ogfx::g_rainCtrl.lightning?"闪电 开":"闪电 关";
+    if(ogfx::g_rainCtrl.mode==0){foot=weather.valid?(String("联动:")+weatherDesc(weather.code)):"联动:未联网";footCol=CYAN;}
+    break;
+   case 20:
+    hdr="水滩设置";
+    rows[0]=String("雨量 ")+RM_NAMES[ogfx::g_rainCtrl.mode&3];
+    rows[1]=ogfx::g_rainCtrl.lightning?"闪电 开":"闪电 关";
+    rows[2]=ogfx::g_rainCtrl.rippleText?"水波字 开":"水波字 关";
+    if(ogfx::g_rainCtrl.mode==0){foot=weather.valid?(String("联动:")+weatherDesc(weather.code)):"联动:未联网";footCol=CYAN;}
+    break;
+   case 21:
+    hdr="泳池设置";
+    rows[0]=String("锦鲤 ")+KOI_NAMES[fx.poolKoi&3];
+    rows[1]=String("波光 ")+CAUST_NAMES[fx.poolCaustic%3];
+    rows[2]=fx.poolDayAuto?"联动 开":"联动 关";
+    if(fx.poolDayAuto&&weather.valid){foot=String("天色:")+weatherDesc(weather.code);footCol=CYAN;}
+    break;
+   case 22:
+    hdr="极光设置";
+    rows[0]=String("配色 ")+AUR_NAMES[fx.auroraPal%3];
+    rows[1]=String("流星 ")+MET_NAMES[fx.auroraMeteor%3];
+    rows[2]=fx.auroraReflect?"倒影 开":"倒影 关";
+    break;
+   case 23:
+    hdr="雨巷设置";
+    rows[0]=String("霓虹 ")+CYB_NAMES[fx.cyberTheme%3];
+    rows[1]=String("雨势 ")+CRAIN_NAMES[fx.cyberRain%3];
+    rows[2]=fx.cyberTraffic?"飞车 开":"飞车 关";
+    break;
+   case 24:
+    hdr="樱花设置";
+    rows[0]=String("时段 ")+SAK_T[fx.sakuraTime&3];
+    rows[1]=String("风势 ")+SAK_W[fx.sakuraWind%3];
+    break;
+   case 25:
+    hdr="电车设置";
+    rows[0]=String("窗景 ")+TRN_T[fx.trainTime&3];
+    rows[1]=String("车速 ")+TRN_S[fx.trainSpeed%3];
+    break;
+   case 26:
+    hdr="云海设置";
+    rows[0]=String("天色 ")+CLD_M[fx.cloudMode&3];
+    rows[1]=fx.cloudStrobe?"航灯 开":"航灯 关";
+    break;
+   case 27:
+    hdr="月浪设置";
+    rows[0]=String("浪高 ")+WAV_H[fx.waveSwell%3];
+    rows[1]=String("月色 ")+WAV_C[fx.waveStyle%3];
+    rows[2]=fx.waveSpray?"浪花 开":"浪花 关";
+    break;
+  }
+  title(hdr);
+  for(int j=0;j<cnt;j++)row(14+j*12,rows[j],j==faceSetting);
+  small(foot,0,56,footCol);
+ }
  else if(screen==MENU){uiMenu(canvas,menu,millis());}
  else if(screen==FACE_PICK){title("选择表盘");for(int j=0;j<4;j++){int i=(faceSelection/4)*4+j;if(i<FACE_COUNT)row(13+j*10,String(i+1)+" "+faceName(i),i==faceSelection);}small("A确认 B返回",0,55,DIM);}
  else if(screen==CALENDAR){uiCalendar(canvas,calendarYear,calendarMonth,t,valid,millis());}
@@ -368,18 +553,15 @@ static void render(){
  else if((int32_t)(noticeUntil-millis())>0){canvas.fillRect(0,54,64,10,0);small(notice,0,55,GOLD);}
  if(displayTest)uiPanelTest(canvas,displayTestPage,millis());
  if(panel){panel->setRotation(cfg.rotation);uint16_t* b=canvas.getBuffer();
-  static uint16_t prev[4096];static bool hasPrev=false;static uint8_t prevRot=255;static bool prevSwap=false;
-  bool full=!hasPrev||prevRot!=cfg.rotation||prevSwap!=cfg.swapGB;
-  prevRot=cfg.rotation;prevSwap=cfg.swapGB;hasPrev=true;
   for(int y=0;y<64;y++){
+   uint16_t* row=b+y*64;
    for(int x=0;x<64;x++){
-    int idx=y*64+x;uint16_t c=b[idx];
-    if(!full&&c==prev[idx])continue;
-    prev[idx]=c;
+    uint16_t c=row[x];
     if(cfg.swapGB){uint8_t r=(c>>11)&31,g=(c>>5)&63,bl=c&31;panel->drawPixel(x,y,(r<<11)|((bl<<1)<<5)|(g>>1));}
     else panel->drawPixel(x,y,c);
    }
   }
+  panel->flipDMABuffer();
  }
 }
 void clockSetup(){
@@ -389,6 +571,24 @@ void clockSetup(){
  autoBrightness=prefs.getBool("autoBright",true);
  soundEnabled=prefs.getBool("sound",true);
  hourlyChime=prefs.getBool("chime",true);
+ ogfx::g_rainCtrl.mode=prefs.getUChar("rainMode",0);
+ if(ogfx::g_rainCtrl.mode>3)ogfx::g_rainCtrl.mode=0;
+ ogfx::g_rainCtrl.lightning=prefs.getBool("rainBolt",true);
+ ogfx::g_rainCtrl.rippleText=prefs.getBool("puddleTxt",true);
+ if(prefs.getBytesLength("faceFx")==sizeof(ogfx::FaceFxConfig)){
+  ogfx::FaceFxConfig tmp;
+  prefs.getBytes("faceFx",&tmp,sizeof(tmp));
+  if(tmp.magic==0x46&&tmp.version==1){
+   tmp.poolKoi&=3; tmp.poolCaustic%=3;
+   tmp.auroraPal%=3; tmp.auroraMeteor%=3;
+   tmp.cyberTheme%=3; tmp.cyberRain%=3;
+   tmp.sakuraTime&=3; tmp.sakuraWind%=3;
+   tmp.trainTime&=3; tmp.trainSpeed%=3;
+   tmp.cloudMode&=3;
+   tmp.waveSwell%=3; tmp.waveStyle%=3;
+   ogfx::g_faceFx=tmp;
+  }
+ }
  ldrLow=prefs.getInt("ldrLow",15);
  ldrHigh=prefs.getInt("ldrHigh",800);
  if(ldrLow<0||ldrLow>2000||ldrHigh<150||ldrHigh>4095||ldrHigh-ldrLow<64){ldrLow=15;ldrHigh=800;}
@@ -411,16 +611,25 @@ void clockSetup(){
  else for(int p:{LEGACY_UP,LEGACY_DOWN,LEGACY_LEFT,LEGACY_RIGHT,PIN_CENTER})pinMode(p,INPUT_PULLUP);
  pinMode(PIN_LDR,INPUT);analogReadResolution(12);analogSetPinAttenuation(PIN_LDR,ADC_11db);brightnessTick(true);
  HUB75_I2S_CFG hw(64,64,1);hw.gpio={PIN_R1,PIN_G1,PIN_B1,PIN_R2,PIN_G2,PIN_B2,PIN_A,PIN_B,PIN_C,PIN_D,PIN_E,PIN_LAT,PIN_OE,PIN_CLK};
- hw.double_buff=false;hw.latch_blanking=2;hw.min_refresh_rate=60;hw.i2sspeed=HUB75_I2S_CFG::HZ_8M;hw.clkphase=cfg.clockPhase;
+ hw.double_buff=true;hw.latch_blanking=2;hw.min_refresh_rate=240;hw.i2sspeed=HUB75_I2S_CFG::HZ_16M;hw.clkphase=cfg.clockPhase;
+ hw.setPixelColorDepthBits(6);
  panel=new MatrixPanel_I2S_DMA(hw);if(!startClockPanel(*panel,effectiveBrightness)){Serial.println("ERROR display initialization");Serial0.println("ERROR display initialization");delete panel;panel=nullptr;}
  screen=FACE;render(); // Display first. Wi-Fi and NTP never gate startup.
  playSfx(SFX_BOOT);
  sntp_set_time_sync_notification_cb(ntpDone);setupAPI();nextConnect=millis()+1200;
- Serial.printf("PixelClock %s profile=%s display=%s 64x64 RGB=%s rotation=%u phase=%u test=%u ldr=%d(%d..%d) eff=%u sfx=%u/%u\n",CLOCK_FW_VERSION,CLOCK_ADC_KEYS?"ADC":"legacy",panel?"ready":"failed",cfg.swapGB?"RBG":"RGB",cfg.rotation*90,cfg.clockPhase,displayTest,lightAdc,ldrLow,ldrHigh,effectiveBrightness,soundEnabled,hourlyChime);
- Serial0.printf("PixelClock %s profile=%s display=%s 64x64 RGB=%s rotation=%u phase=%u test=%u ldr=%d(%d..%d) eff=%u sfx=%u/%u\n",CLOCK_FW_VERSION,CLOCK_ADC_KEYS?"ADC":"legacy",panel?"ready":"failed",cfg.swapGB?"RBG":"RGB",cfg.rotation*90,cfg.clockPhase,displayTest,lightAdc,ldrLow,ldrHigh,effectiveBrightness,soundEnabled,hourlyChime);
+ int refreshHz=panel?panel->calculated_refresh_rate:0;
+ Serial.printf("PixelClock %s profile=%s display=%s 64x64 hz=%d dbuf=1 RGB=%s rotation=%u phase=%u test=%u ldr=%d(%d..%d) eff=%u sfx=%u/%u\n",CLOCK_FW_VERSION,CLOCK_ADC_KEYS?"ADC":"legacy",panel?"ready":"failed",refreshHz,cfg.swapGB?"RBG":"RGB",cfg.rotation*90,cfg.clockPhase,displayTest,lightAdc,ldrLow,ldrHigh,effectiveBrightness,soundEnabled,hourlyChime);
+ Serial0.printf("PixelClock %s profile=%s display=%s 64x64 hz=%d dbuf=1 RGB=%s rotation=%u phase=%u test=%u ldr=%d(%d..%d) eff=%u sfx=%u/%u\n",CLOCK_FW_VERSION,CLOCK_ADC_KEYS?"ADC":"legacy",panel?"ready":"failed",refreshHz,cfg.swapGB?"RBG":"RGB",cfg.rotation*90,cfg.clockPhase,displayTest,lightAdc,ldrLow,ldrHigh,effectiveBrightness,soundEnabled,hourlyChime);
 }
 void clockLoop(){
- uint32_t ms=millis();keyAction(keys.update(rawKey(),ms));brightnessTick();networkTick();tm t=localNow();
+ uint32_t ms=millis();
+ Key rk=rawKey();
+ bool canRepeat=
+  (screen==ALARM_EDIT&&alarmEditor.editing&&(alarmEditor.field==0||alarmEditor.field==1))||
+  (screen==SETTINGS&&(setting==0||setting==4)&&(rk==LEFT||rk==RIGHT))||
+  (screen==CALENDAR&&(rk==LEFT||rk==RIGHT));
+ keyAction(keys.update(rk,ms,canRepeat));
+ brightnessTick();networkTick();tm t=localNow();
  int fired=alarmEngine.tick(cfg.alarms,time(nullptr),(t.tm_wday+6)%7,t.tm_hour,t.tm_min,timeSynced);
  if(fired>=0&&!cfg.alarms[fired].days)save();
  if(saneTime(time(nullptr))){
@@ -431,6 +640,6 @@ void clockLoop(){
   }
  }
  buzzer.tick(ms,alarmEngine.active>=0);
- if((int32_t)(ms-nextRender)>=0){nextRender=ms+40;render();}
+ if((int32_t)(ms-nextRender)>=0){nextRender=ms+33;render();}
  delay(1);
 }

@@ -724,12 +724,29 @@ static void buildPoleBg(uint16_t* bg, uint8_t* skyMask, int period) {
 // ============================= Public Entrypoints =============================
 
 void renderRooftop(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
+  static uint32_t s_seenB = 0;
+  static uint32_t s_lanternStartMs = 0;
+  static bool s_lanternActive = false;
+
+  if (consumeFaceAction(s_seenB, 13)) {
+    s_lanternStartMs = ms;
+    s_lanternActive = true;
+  }
+
   bool switched = false;
   uint16_t* bg = sharedBgBuf(15, &switched);
   if (switched) buildRooftopBg(bg);
   memcpy(buf, bg, 4096 * sizeof(uint16_t));
 
   float sec = float(ms) / 1000.0f;
+
+  // Early twilight twinkling stars in upper sky
+  for (int i = 0; i < 8; ++i) {
+    int sx = (i * 17 + 19) % 58 + 3;
+    int sy = (i * 7 + 3) % 14 + 2;
+    float tw = 0.35f + 0.65f * (0.5f + 0.5f * sinf(sec * 2.4f + float(i) * 1.5f));
+    blendPixel(buf, sx, sy, rgb(255, 240, 232), tw * 0.65f);
+  }
 
   struct RoofCloud {
     float x, y, w, spd;
@@ -760,15 +777,45 @@ void renderRooftop(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  if (fmodf(sec, 2.0f) < 0.6f) {
-    buf[0x2f8] = 0xf9e7;
-  }
+  if (fmodf(sec, 2.0f) < 0.6f) buf[0x2f8] = 0xf9e7;
 
   for (int i = 0; i < 6; ++i) {
     uint32_t h1 = hash3(i, 1, 5);
     uint32_t h2 = hash3(i, 2, 5);
     if (sinf(float(i) * 1.9f + sec * 0.07f) > 0.2f) {
       fillRect(buf, int(h1 & 3U) * 3 + 36, int(h2 % 6U) * 5 + 31, 1, 3, bgr(0x5aaaff));
+    }
+  }
+
+  // Cute tiny black rooftop cat silhouette wagging tail on foreground ledge
+  fillRect(buf, 11, 56, 3, 3, rgb(20, 12, 24));
+  setPixel(buf, 11, 55, rgb(20, 12, 24));
+  setPixel(buf, 13, 55, rgb(20, 12, 24));
+  setPixel(buf, 14, 58 - ((sinf(sec * 2.2f) > 0.0f) ? 1 : 0), rgb(20, 12, 24));
+
+  // B-key interaction: 3 warm glowing Sky Lanterns (孔明灯) floating into the twilight + shooting star!
+  if (s_lanternActive) {
+    float p = float(ms - s_lanternStartMs) / 5500.0f;
+    if (p >= 1.0f) { s_lanternActive = false; }
+    else {
+      for (int i = 0; i < 3; ++i) {
+        float lp = p - float(i) * 0.12f;
+        if (lp <= 0.0f || lp >= 1.0f) continue;
+        int lx = 18 + i * 16 + int(sinf(lp * 7.0f + float(i) * 1.8f) * 3.5f);
+        int ly = 48 - int(lp * 46.0f);
+        float a = 1.0f - lp * 0.7f;
+        blendPixel(buf, lx, ly - 1, rgb(255, 165, 62), a);
+        blendPixel(buf, lx - 1, ly, rgb(255, 145, 48), a * 0.85f);
+        blendPixel(buf, lx, ly, rgb(255, 244, 152), a);
+        blendPixel(buf, lx + 1, ly, rgb(255, 145, 48), a * 0.85f);
+        blendPixel(buf, lx, ly + 1, rgb(255, 112, 36), a * 0.7f);
+      }
+      if (p < 0.18f) {
+        float sp = p / 0.18f;
+        for (int k = 0; k < 6; ++k) {
+          blendPixel(buf, int(56.0f - sp * 34.0f) + k, int(6.0f + sp * 12.0f) - k / 2, rgb(255, 246, 224), (1.0f - k * 0.16f) * (1.0f - sp));
+        }
+      }
     }
   }
 
@@ -783,12 +830,30 @@ void renderRooftop(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 }
 
 void renderGulls(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
+  static uint32_t s_seenB = 0;
+  static uint32_t s_dolphinMs = 0;
+  static bool s_dolphinActive = false;
+
+  if (consumeFaceAction(s_seenB, 14)) {
+    s_dolphinMs = ms;
+    s_dolphinActive = true;
+  }
+
   bool switched = false;
   uint16_t* bg = sharedBgBuf(16, &switched);
   if (switched) buildGullsBg(bg);
   memcpy(buf, bg, 4096 * sizeof(uint16_t));
 
   float sec = float(ms) / 1000.0f;
+
+  // Distant white sailboat gliding peacefully along the horizon
+  int boatX = int(fmodf(sec * 1.4f, 76.0f)) - 6;
+  if (boatX >= 0 && boatX < 62) {
+    fillRect(buf, boatX, 45, 5, 1, rgb(92, 62, 54));
+    setPixel(buf, boatX + 2, 44, rgb(255, 252, 246));
+    setPixel(buf, boatX + 2, 43, rgb(255, 252, 246));
+    setPixel(buf, boatX + 3, 44, rgb(235, 240, 252));
+  }
 
   // Sea shimmer
   for (int y = 46; y < 64; ++y) {
@@ -805,7 +870,31 @@ void renderGulls(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // 6 large gulls
+  // B-key interaction: playful leaping dolphin arcing out of the sea with white splash droplets!
+  if (s_dolphinActive) {
+    float p = float(ms - s_dolphinMs) / 1400.0f;
+    if (p >= 1.0f) { s_dolphinActive = false; }
+    else {
+      int dx = 18 + int(p * 28.0f);
+      int dy = 52 - int(sinf(p * 3.14159f) * 11.0f);
+      RGB dBody = rgb(72, 118, 168);
+      RGB dBelly = rgb(210, 232, 250);
+      fillRect(buf, dx - 2, dy, 5, 2, dBody);
+      setPixel(buf, dx, dy - 1, dBody);
+      setPixel(buf, dx + 3, dy + 1, dBody);
+      setPixel(buf, dx - 1, dy + 1, dBelly);
+      setPixel(buf, dx + 1, dy + 1, dBelly);
+      // Splash rings on jump & re-entry
+      if (p < 0.25f || p > 0.75f) {
+        int sx = (p < 0.25f) ? 20 : 44;
+        blendPixel(buf, sx - 2, 51, rgb(255, 255, 255), 0.85f);
+        blendPixel(buf, sx + 2, 51, rgb(255, 255, 255), 0.85f);
+        blendPixel(buf, sx, 49, rgb(230, 248, 255), 0.8f);
+      }
+    }
+  }
+
+  // 6 large gulls (swoop faster during B-key excitement!)
   static const char* const SPR_DOWN[3] = {".......", "..wwws.", ".w...w."};
   static const char* const SPR_MID[3]  = {".......", "ww...ww", ".swwws."};
   static const char* const SPR_UP[3]   = {"w.....w", ".w...w.", "..wwws."};
@@ -814,11 +903,11 @@ void renderGulls(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     {'s', {0xb0, 0xb6, 0xd6}}
   };
 
+  float gullBoost = s_dolphinActive ? 1.8f : 1.0f;
   for (int i = 0; i < 6; ++i) {
-    float gx = fmodf(float(i * 23) + sec * (3.0f + float(i % 3) * 1.5f), 90.0f) - 13.0f;
+    float gx = fmodf(float(i * 23) + sec * (3.0f + float(i % 3) * 1.5f) * gullBoost, 90.0f) - 13.0f;
     float gy = (12.0f + float(i) * 4.5f + sinf(float(i) + sec * 0.7f) * 2.0f) - gx * 0.1f;
-    int ix = int(gx);
-    int iy = int(gy);
+    int ix = int(gx), iy = int(gy);
     if ((unsigned)(ix - 11) > 38U || iy > 17) {
       float glide = sinf(float(i * 2) + sec * 0.5f);
       const char* const* spr = SPR_MID;
@@ -846,6 +935,16 @@ void renderGulls(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 }
 
 void renderStation(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
+  static uint32_t s_seenB = 0;
+  static uint32_t s_expressMs = 0;
+  static bool s_expressActive = false;
+
+  // B-key interaction: Immediately summon a Coastal Express Train with flashing crossing signal!
+  if (consumeFaceAction(s_seenB, 15)) {
+    s_expressMs = ms;
+    s_expressActive = true;
+  }
+
   bool switched = false;
   uint16_t* bg = sharedBgBuf(17, &switched);
   if (switched) buildStationBg(bg);
@@ -863,18 +962,37 @@ void renderStation(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Passing train (every 45s for 9s)
+  // Waiting passenger silhouette under station shelter
+  fillRect(buf, 27, 44, 2, 5, rgb(42, 46, 62));
+  fillRect(buf, 27, 42, 2, 2, rgb(235, 198, 175));
+  setPixel(buf, 28, 46, rgb(215, 72, 72));
+
+  // Passing train (either scheduled every 45s OR instant Express Train from B key!)
   float phase = fmodf(sec, 45.0f);
-  if (phase < 9.0f) {
-    float tx0 = 66.0f - phase * 15.5f;
+  bool trainNow = (phase < 9.0f);
+  float trainPhase = phase;
+  float speedMul = 15.5f;
+  if (s_expressActive) {
+    float ep = float(ms - s_expressMs) / 1000.0f;
+    if (ep < 6.5f) {
+      trainNow = true;
+      trainPhase = ep;
+      speedMul = 22.0f;
+    } else {
+      s_expressActive = false;
+    }
+  }
+
+  if (trainNow) {
+    float tx0 = 66.0f - trainPhase * speedMul;
     for (int car = 0; car < 72; car += 36) {
       int cx = int(tx0) + car;
       fillRect(buf, cx, 40, 34, 10, bgr(0xeaeeee));
       fillRect(buf, cx, 40, 34, 1, bgr(0xcccac8));
-      fillRect(buf, cx, 46, 34, 2, bgr(0x2828d6));
+      fillRect(buf, cx, 46, 34, 2, s_expressActive ? rgb(235, 62, 52) : bgr(0x2828d6));
       fillRect(buf, cx, 48, 34, 1, bgr(0x281e96));
       for (int wx = cx + 3; wx < cx + 33; wx += 5) {
-        fillRect(buf, wx, 42, 3, 3, bgr(0x78563c));
+        fillRect(buf, wx, 42, 3, 3, rgb(255, 224, 148));
       }
       fillRect(buf, cx + 33, 40, 1, 10, bgr(0x7c7878));
       fillRect(buf, cx + 4, 49, 4, 1, bgr(0x363232));
@@ -888,7 +1006,18 @@ void renderStation(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     fillRect(buf, 16, 38, 24, 1, bgr(0x6c6460));
   }
 
-  // Drifting small cloud
+  // Alternating flashing red railway crossing lights on left pole whenever train is approaching/passing!
+  if (trainNow) {
+    bool blink = ((ms / 220U) & 1U) == 0U;
+    setPixel(buf, 5, 34, blink ? rgb(255, 38, 38) : rgb(65, 20, 20));
+    setPixel(buf, 7, 34, blink ? rgb(65, 20, 20) : rgb(255, 38, 38));
+    if (blink) blendPixel(buf, 5, 33, rgb(255, 96, 96), 0.45f);
+    else blendPixel(buf, 7, 33, rgb(255, 96, 96), 0.45f);
+  } else {
+    setPixel(buf, 6, 34, rgb(48, 210, 96)); // calm green clear signal
+  }
+
+  // Drifting small clouds
   int clx = int(fmodf(sec * 1.5f, 90.0f) - 12.0f);
   fillRect(buf, clx, 10, 6, 1, bgr(0xffffff));
   fillRect(buf, clx + 2, 9, 3, 1, bgr(0xffffff));
@@ -898,43 +1027,44 @@ void renderStation(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 }
 
 void renderWindows(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
+  static uint32_t s_seenB = 0;
+  static uint32_t s_showMs = 0;
+  static bool s_showActive = false;
+
+  // B-key interaction: midnight skyscraper light-wave show + skyline fireworks!
+  if (consumeFaceAction(s_seenB, 16)) {
+    s_showMs = ms;
+    s_showActive = true;
+  }
+
   bool switched = false;
   uint16_t* bg = sharedBgBuf(18, &switched);
   if (switched) buildWindowsBg(bg);
   memcpy(buf, bg, 4096 * sizeof(uint16_t));
 
   float sec = float(ms) / 1000.0f;
+  float showP = s_showActive ? (float(ms - s_showMs) / 2800.0f) : 2.0f;
+  if (showP >= 1.0f) s_showActive = false;
 
-  struct Bldg {
-    int8_t x0, x1, topY, layer;
-  };
+  // Distant patrolling helicopter / airplane with blinking beacon in night sky
+  int hx = int(fmodf(sec * 6.5f, 84.0f)) - 10;
+  if (hx >= 0 && hx < 64) {
+    setPixel(buf, hx, 4, rgb(180, 210, 240));
+    if (((ms / 300U) & 1U) == 0U) setPixel(buf, hx + 1, 4, rgb(255, 52, 72));
+  }
+
+  struct Bldg { int8_t x0, x1, topY, layer; };
   static const Bldg BLDGS[14] = {
-    { 0, 11, 14, 0},
-    {40, 51,  6, 0},
-    {59, 64,  7, 0},
-    {14, 22, 20, 0},
-    { 8, 20, 16, 1},
-    {22, 37, 13, 1},
-    {36, 43,  9, 1},
-    {42, 47, 15, 1},
-    {49, 61,  5, 1},
-    { 0, 14, 25, 2},
-    {56, 64, 34, 2},
-    { 0, 12, 57, 3},
-    {20, 46, 54, 3},
-    {48, 58, 55, 3}
+    { 0, 11, 14, 0}, {40, 51,  6, 0}, {59, 64,  7, 0}, {14, 22, 20, 0},
+    { 8, 20, 16, 1}, {22, 37, 13, 1}, {36, 43,  9, 1}, {42, 47, 15, 1}, {49, 61,  5, 1},
+    { 0, 14, 25, 2}, {56, 64, 34, 2},
+    { 0, 12, 57, 3}, {20, 46, 54, 3}, {48, 58, 55, 3}
   };
   static const RGB BODY[4] = {
-    {0x16, 0x24, 0x3e},
-    {0x24, 0x36, 0x5c},
-    {0x28, 0x3c, 0x66},
-    {0x20, 0x32, 0x58}
+    {0x16, 0x24, 0x3e}, {0x24, 0x36, 0x5c}, {0x28, 0x3c, 0x66}, {0x20, 0x32, 0x58}
   };
   static const RGB EDGE[4] = {
-    {0x1e, 0x2e, 0x4c},
-    {0x3a, 0x52, 0x80},
-    {0x3e, 0x58, 0x88},
-    {0x34, 0x4c, 0x78}
+    {0x1e, 0x2e, 0x4c}, {0x3a, 0x52, 0x80}, {0x3e, 0x58, 0x88}, {0x34, 0x4c, 0x78}
   };
 
   for (int i = 0; i < 14; ++i) {
@@ -943,23 +1073,28 @@ void renderWindows(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     int botY = (layer == 2 || layer == 3) ? 64 : 47;
     for (int y = b.topY; y < botY; ++y) {
       int x0 = b.x0;
-      if (layer == 3 && i == 12) {
-        x0 += int(fmaxf(0.0f, float((b.topY - y) + 6)));
-      }
+      if (layer == 3 && i == 12) x0 += int(fmaxf(0.0f, float((b.topY - y) + 6)));
       fillRect(buf, x0, y, b.x1 - x0, 1, BODY[layer]);
     }
     fillRect(buf, b.x0, b.topY, b.x1 - b.x0, 1, EDGE[layer]);
     fillRect(buf, b.x1 - 1, b.topY, 1, botY - b.topY, EDGE[layer]);
     if (layer == 1 && i == 5) {
-      for (int x = b.x0; x < b.x1; x += 2) {
-        setPixel(buf, x, b.topY - 1, EDGE[1]);
-      }
+      for (int x = b.x0; x < b.x1; x += 2) setPixel(buf, x, b.topY - 1, EDGE[1]);
     }
 
     float thresh = (layer == 0) ? 0.5f : 0.38f;
     for (int wy = b.topY + 2; wy < botY - 1; wy += 2) {
       for (int wx = b.x0 + 1; wx < b.x1 - 2; wx += 2) {
         if (layer == 3 && i == 12 && wx < (b.x0 + 6) - (wy - b.topY)) continue;
+        // City-wide sweeping colorful light wave during B-key show!
+        if (s_showActive) {
+          float wave = sinf(float(wx) * 0.22f + float(wy) * 0.14f - showP * 14.0f);
+          if (wave > 0.45f) {
+            RGB showC = ((wx + wy) & 2) ? rgb(72, 238, 255) : rgb(255, 112, 210);
+            setPixel(buf, wx, wy, showC);
+            continue;
+          }
+        }
         float period = 25.0f + hashFloat(wx, wy, 31) * 70.0f;
         float phase = hashFloat(wx, wy, 32);
         int step = int((sec + period * phase) / period);
@@ -967,32 +1102,38 @@ void renderWindows(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
         if (v >= thresh) {
           float wide = hashFloat(wx, wy, 34);
           RGB wc = (v > 0.86f) ? rgb(0x78, 0xdc, 0xf2) : rgb(0xf0, 0xe0, 0x70);
-          if (layer == 0) {
-            wc = (v > 0.8f) ? rgb(0x46, 0x78, 0x80) : rgb(0x78, 0x78, 0x46);
-          } else if (layer == 3) {
-            wc = scaleRGB(wc, 0.9f);
-          }
+          if (layer == 0) wc = (v > 0.8f) ? rgb(0x46, 0x78, 0x80) : rgb(0x78, 0x78, 0x46);
+          else if (layer == 3) wc = scaleRGB(wc, 0.9f);
           setPixel(buf, wx, wy, wc);
-          if (wide > 0.45f && wx + 1 < b.x1 - 1) {
-            setPixel(buf, wx + 1, wy, wc);
-          }
+          if (wide > 0.45f && wx + 1 < b.x1 - 1) setPixel(buf, wx + 1, wy, wc);
         }
       }
     }
 
     if (i == 10) {
-      // Highway overpass & moving headlights/taillights
+      // Highway overpass & multi-car moving headlights/taillights
       fillRect(buf, 0, 47, 64, 7, bgr(0x4e2c1c));
       fillRect(buf, 0, 47, 64, 1, bgr(0x68402c));
-      for (int rx = 1; rx < 66; rx += 5) {
-        fillRect(buf, rx, 49, 3, 1, bgr(0x5c3624));
+      for (int rx = 1; rx < 66; rx += 5) fillRect(buf, rx, 49, 3, 1, bgr(0x5c3624));
+      for (int c = 0; c < 2; ++c) {
+        int cx1 = int(fmodf(sec * (9.0f + float(c * 4)) + float(c * 38), 90.0f) - 10.0f);
+        setPixel(buf, cx1, 51, bgr(0xb4ecff));
+        setPixel(buf, cx1 + 1, 51, bgr(0xb4ecff));
+        int cx2 = int(70.0f - fmodf(40.0f + sec * (7.0f + float(c * 3)) + float(c * 33), 90.0f));
+        setPixel(buf, cx2, 52, bgr(0x3232e6));
+        setPixel(buf, cx2 + 2, 52, bgr(0x3232e6));
       }
-      int cx1 = int(fmodf(sec * 9.0f, 90.0f) - 10.0f);
-      setPixel(buf, cx1, 51, bgr(0xb4ecff));
-      setPixel(buf, cx1 + 1, 51, bgr(0xb4ecff));
-      int cx2 = int(70.0f - fmodf(40.0f + sec * 7.0f, 90.0f));
-      setPixel(buf, cx2, 52, bgr(0x3232e6));
-      setPixel(buf, cx2 + 2, 52, bgr(0x3232e6));
+    }
+  }
+
+  // Skyline celebration firework burst during B-key show
+  if (s_showActive && showP < 0.65f) {
+    float fp = showP / 0.65f;
+    for (int k = 0; k < 10; ++k) {
+      float ang = float(k) * 0.6283f;
+      int fx = int(32.0f + cosf(ang) * fp * 11.0f);
+      int fy = int(12.0f + sinf(ang) * fp * 8.0f);
+      blendPixel(buf, fx, fy, (k & 1) ? rgb(255, 224, 92) : rgb(92, 242, 255), 1.0f - fp);
     }
   }
 
@@ -1007,6 +1148,16 @@ void renderWindows(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 }
 
 void renderArch(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
+  static uint32_t s_seenB = 0;
+  static uint32_t s_purrMs = 0;
+  static bool s_purring = false;
+
+  // B-key interaction: Arch cat hops joyfully with floating hearts & extra bougainvillea gust!
+  if (consumeFaceAction(s_seenB, 17)) {
+    s_purrMs = ms;
+    s_purring = true;
+  }
+
   bool switched = false;
   uint16_t* bg = sharedBgBuf(19, &switched);
   if (switched) buildArchBg(bg);
@@ -1014,23 +1165,40 @@ void renderArch(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 
   float sec = float(ms) / 1000.0f;
 
-  // Sea sparkles inside the arch
+  // Sea sparkles + tiny white Mediterranean sailboat framed inside the sunlit arch!
+  int boatX = 18 + int(fmodf(sec * 1.1f, 28.0f));
+  if (boatX >= 18 && boatX <= 45) {
+    RGB p = getPixel(buf, boatX, 39);
+    if (p.b > 140) {
+      setPixel(buf, boatX, 39, rgb(120, 74, 52));
+      setPixel(buf, boatX + 1, 39, rgb(120, 74, 52));
+      setPixel(buf, boatX + 1, 38, rgb(255, 252, 246));
+      setPixel(buf, boatX + 1, 37, rgb(255, 252, 246));
+    }
+  }
+
   for (int y = 37; y < 44; ++y) {
     for (int x = 17; x < 48; ++x) {
       RGB p = getPixel(buf, x, y);
       if (p.b > 170 && p.r < 70 && hashFloat(x, y, 5) > 0.82f) {
-        if (sinf(hashFloat(x, y, 6) * 6.28f + sec * 2.5f) > 0.75f) {
-          setPixel(buf, x, y, bgr(0xfff0dc));
-        }
+        if (sinf(hashFloat(x, y, 6) * 6.28f + sec * 2.5f) > 0.75f) setPixel(buf, x, y, bgr(0xfff0dc));
       }
     }
   }
 
-  // Arch cat (walks out 0..8s, sits 8..24s, walks back 24..40s)
+  // Arch cat (walks out 0..8s, sits 8..24s, walks back 24..40s; hops happily on B key!)
   float phase = fmodf(sec, 40.0f);
   bool sitting = false;
   float catX;
-  if (phase < 8.0f) {
+  int hopY = 0;
+  float purrP = s_purring ? (float(ms - s_purrMs) / 2600.0f) : 2.0f;
+  if (purrP >= 1.0f) s_purring = false;
+
+  if (s_purring) {
+    catX = 32.0f;
+    sitting = true;
+    hopY = (purrP < 0.35f) ? int(sinf((purrP / 0.35f) * 3.14159f) * 4.0f) : 0;
+  } else if (phase < 8.0f) {
     catX = 26.0f + phase * 0.8f;
   } else if (phase < 24.0f) {
     catX = 32.4f;
@@ -1044,12 +1212,12 @@ void renderArch(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     int dir = (phase < 8.0f) ? 1 : -1;
     RGB catCol = bgr(0x281a1c);
     if (sitting) {
-      fillRect(buf, cx, 44, 3, 3, catCol);
-      fillRect(buf, cx, 42, 3, 2, catCol);
-      setPixel(buf, cx, 41, catCol);
-      setPixel(buf, cx + 2, 41, catCol);
-      setPixel(buf, cx + 3, 46, catCol);
-      int tailY = 46 - ((sinf(sec * 1.5f) > 0.3f) ? 1 : 0);
+      fillRect(buf, cx, 44 - hopY, 3, 3, catCol);
+      fillRect(buf, cx, 42 - hopY, 3, 2, catCol);
+      setPixel(buf, cx, 41 - hopY, catCol);
+      setPixel(buf, cx + 2, 41 - hopY, catCol);
+      setPixel(buf, cx + 3, 46 - hopY, catCol);
+      int tailY = 46 - hopY - ((sinf(sec * (s_purring ? 6.0f : 1.5f)) > 0.3f) ? 1 : 0);
       setPixel(buf, cx + 4, tailY, catCol);
     } else {
       int step = (fmodf(sec * 4.0f, 1.0f) < 0.5f) ? 1 : 0;
@@ -1067,13 +1235,29 @@ void renderArch(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Falling bougainvillea petals
-  for (int i = 0; i < 8; ++i) {
+  // Floating pink hearts rising from the arch cat on B key!
+  if (s_purring) {
+    for (int i = 0; i < 2; ++i) {
+      float hp = purrP - float(i) * 0.25f;
+      if (hp > 0.0f && hp < 0.8f) {
+        int hx = 33 + (i == 0 ? -2 : 3);
+        int hy = 38 - int(hp * 14.0f);
+        float ha = 1.0f - hp / 0.8f;
+        blendPixel(buf, hx - 1, hy, rgb(255, 92, 156), ha);
+        blendPixel(buf, hx + 1, hy, rgb(255, 92, 156), ha);
+        blendPixel(buf, hx, hy + 1, rgb(255, 92, 156), ha);
+      }
+    }
+  }
+
+  // Falling bougainvillea petals (more petals swirling when B pressed!)
+  int petalN = s_purring ? 16 : 9;
+  for (int i = 0; i < petalN; ++i) {
     int m = i % 3;
-    float py = fmodf(float(i * 13) + float((m + 2) * 2) * sec, 70.0f) + 4.0f;
-    float bx = ((i & 1) == 0) ? float(i + 48) : (8.0f + float(i) * 2.5f);
+    float py = fmodf(float(i * 13) + float((m + 2) * (s_purring ? 3 : 2)) * sec, 70.0f) + 4.0f;
+    float bx = ((i & 1) == 0) ? float((i % 8) + 48) : (8.0f + float(i % 8) * 2.5f);
     float drift = ((i & 1) == 0) ? -0.15f : 0.2f;
-    float px = bx + sinf(float(i * 2) + sec * 1.1f) * 3.0f + drift * py;
+    float px = bx + sinf(float(i * 2) + sec * (s_purring ? 2.2f : 1.1f)) * 3.5f + drift * py;
     RGB pc = (m == 0) ? rgb(0xd6, 0x1e, 0x80) : rgb(0xfa, 0x5a, 0xb0);
     setPixel(buf, int(px), int(py), pc);
   }
@@ -1084,6 +1268,15 @@ void renderArch(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 void renderPole(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint8_t s_skyMask[4096];
   static int s_cachedPeriod = -1;
+  static uint32_t s_seenB = 0;
+  static uint32_t s_flockMs = 0;
+  static bool s_flockActive = false;
+
+  // B-key interaction: Startle a flock of 5 sparrows taking wing across the sky + jet contrail!
+  if (consumeFaceAction(s_seenB, 18)) {
+    s_flockMs = ms;
+    s_flockActive = true;
+  }
 
   int period = polePeriod(t.hour);
   bool switched = false;
@@ -1096,6 +1289,18 @@ void renderPole(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 
   float sec = float(ms) / 1000.0f;
 
+  // Night twinkling stars masked strictly to open sky
+  if (period == 2) {
+    for (int i = 0; i < 16; ++i) {
+      int sx = (i * 23 + 7) % 60 + 2;
+      int sy = (i * 11 + 5) % 36 + 2;
+      if (s_skyMask[sy * 64 + sx] != 0) {
+        float tw = 0.4f + 0.6f * (0.5f + 0.5f * sinf(sec * 2.2f + float(i) * 1.3f));
+        blendPixel(buf, sx, sy, rgb(225, 236, 255), tw);
+      }
+    }
+  }
+
   // Drifting clouds masked behind the pole & wires
   RGB cloudCol = (period == 0) ? rgb(0xd6, 0xe2, 0xee)
                : ((period == 1) ? rgb(0xfa, 0xbe, 0xa0)
@@ -1103,8 +1308,7 @@ void renderPole(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   for (int i = 0; i < 3; ++i) {
     float cx = fmodf(float(i * 31) + (0.8f + float(i) * 0.3f) * sec, 100.0f) - 20.0f;
     float cy = float(i * 15 + 8);
-    int icx = int(cx);
-    int icy = int(cy);
+    int icx = int(cx), icy = int(cy);
     for (int y = icy - 2; y < icy + 2; ++y) {
       for (int x = icx - 8; x < icx + 9; ++x) {
         if ((unsigned)x < 64U && (unsigned)y < 64U && s_skyMask[y * 64 + x] != 0) {
@@ -1120,48 +1324,68 @@ void renderPole(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Perching/flying bird (30s cycle)
-  float phase = fmodf(sec, 30.0f);
-  bool flying;
-  float bx, by;
-  if (phase < 3.0f) {
-    bx = -4.0f + phase * 6.0f;
-    by = 10.0f + phase * 3.0f;
-    flying = true;
-  } else if (phase >= 22.0f) {
-    bx = 15.0f + (phase - 22.0f) * 9.0f;
-    by = 19.0f - (phase - 22.0f) * 4.0f;
-    flying = (phase < 30.0f);
-  } else {
-    bx = (phase > 12.0f) ? 15.0f : 14.0f;
-    by = 25.0f;
-    flying = false;
-  }
-
   RGB birdBody = (period == 2) ? bgr(0x181214) : bgr(0x324660);
   RGB birdWing = (period == 2) ? rgb(0x1e, 0x1a, 0x20) : rgb(0x96, 0x78, 0x5a);
-  int ix = int(bx);
-  int iy = int(by);
-  if (flying) {
-    bool up = fmodf(sec * 8.0f, 1.0f) < 0.5f;
-    fillRect(buf, ix, iy, 3, 1, birdBody);
-    setPixel(buf, ix + 3, iy - 1, birdBody);
-    setPixel(buf, ix + 1, iy - (up ? 1 : -1), birdWing);
-    setPixel(buf, ix, iy - (up ? 2 : -2), birdWing);
+
+  // B-key startled flock of 5 sparrows soaring into the sky + subtle contrail!
+  if (s_flockActive) {
+    float fp = float(ms - s_flockMs) / 3600.0f;
+    if (fp >= 1.0f) { s_flockActive = false; }
+    else {
+      // High-altitude jet contrail streaking behind the pole
+      int jx = int(fp * 74.0f) - 4;
+      for (int k = 0; k < 18; ++k) {
+        int tx = jx - k, ty = 12 + k / 6;
+        if ((unsigned)tx < 64U && (unsigned)ty < 64U && s_skyMask[ty * 64 + tx] != 0) {
+          blendPixel(buf, tx, ty, rgb(255, 246, 240), (1.0f - float(k) / 18.0f) * 0.55f);
+        }
+      }
+      // 5 fluttering sparrows fanning upward & right from the wires
+      for (int i = 0; i < 5; ++i) {
+        float bpx = 14.0f + float(i * 4) + fp * (42.0f + float(i * 5));
+        float bpy = 24.0f - fp * (18.0f + float((i & 1) * 7)) + sinf(sec * 7.0f + float(i)) * 1.5f;
+        bool up = fmodf(sec * 10.0f + float(i) * 0.35f, 1.0f) < 0.5f;
+        int ix = int(bpx), iy = int(bpy);
+        fillRect(buf, ix, iy, 3, 1, birdBody);
+        setPixel(buf, ix + 1, iy - (up ? 1 : -1), birdWing);
+      }
+    }
   } else {
-    bool bob = fmodf(sec, 4.0f) < 0.4f;
-    fillRect(buf, ix, iy - 3, 3, 2, birdBody);
-    setPixel(buf, ix + 1, iy - 3, birdWing);
-    int hy = iy - 4 + (bob ? 1 : 0);
-    setPixel(buf, ix + 3, hy, birdBody);
-    setPixel(buf, ix + 2, hy, birdBody);
-    setPixel(buf, ix - 1, iy - 2, birdBody);
-    setPixel(buf, ix, iy - 1, bgr(0x1e1e28));
+    // Perching/flying bird (30s cycle) + 2nd companion sparrow chatting on the wire!
+    float phase = fmodf(sec, 30.0f);
+    bool flying;
+    float bx, by;
+    if (phase < 3.0f) { bx = -4.0f + phase * 6.0f; by = 10.0f + phase * 3.0f; flying = true; }
+    else if (phase >= 22.0f) { bx = 15.0f + (phase - 22.0f) * 9.0f; by = 19.0f - (phase - 22.0f) * 4.0f; flying = (phase < 30.0f); }
+    else { bx = (phase > 12.0f) ? 15.0f : 14.0f; by = 25.0f; flying = false; }
+
+    int ix = int(bx), iy = int(by);
+    if (flying) {
+      bool up = fmodf(sec * 8.0f, 1.0f) < 0.5f;
+      fillRect(buf, ix, iy, 3, 1, birdBody);
+      setPixel(buf, ix + 3, iy - 1, birdBody);
+      setPixel(buf, ix + 1, iy - (up ? 1 : -1), birdWing);
+      setPixel(buf, ix, iy - (up ? 2 : -2), birdWing);
+    } else {
+      bool bob = fmodf(sec, 4.0f) < 0.4f;
+      fillRect(buf, ix, iy - 3, 3, 2, birdBody);
+      setPixel(buf, ix + 1, iy - 3, birdWing);
+      int hy = iy - 4 + (bob ? 1 : 0);
+      setPixel(buf, ix + 3, hy, birdBody);
+      setPixel(buf, ix + 2, hy, birdBody);
+      setPixel(buf, ix - 1, iy - 2, birdBody);
+      setPixel(buf, ix, iy - 1, bgr(0x1e1e28));
+      // 2nd cute companion sparrow perched nearby (facing left toward bird 1!)
+      bool bob2 = fmodf(sec + 1.8f, 3.6f) < 0.35f;
+      int cx2 = 22, cy2 = 25;
+      fillRect(buf, cx2, cy2 - 3, 3, 2, birdBody);
+      setPixel(buf, cx2 + 1, cy2 - 3, birdWing);
+      setPixel(buf, cx2, cy2 - 4 + (bob2 ? 1 : 0), birdBody);
+      setPixel(buf, cx2 + 3, cy2 - 2, birdBody);
+    }
   }
 
-  if (period == 2 && fmodf(sec, 3.0f) < 0.15f) {
-    buf[0x7e8] = 0x8e5f;
-  }
+  if (period == 2 && fmodf(sec, 3.0f) < 0.15f) buf[0x7e8] = 0x8e5f;
 
   RGB outline = (period == 2) ? rgb(0, 0, 0) : rgb(0x14, 0x28, 0x46);
   drawSceneTime(buf, t, 2, 2, bgr(0xffffff), outline);

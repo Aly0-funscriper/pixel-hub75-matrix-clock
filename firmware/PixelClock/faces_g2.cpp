@@ -425,6 +425,14 @@ void renderCat(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static int s_lastMin = -1;
   static float s_night = 0.0f;
   static uint8_t s_skyMask[512];
+  static uint32_t s_seenB = 0;
+  static uint32_t s_playStartMs = 0;
+  static bool s_playing = false;
+
+  if (consumeFaceAction(s_seenB, 12)) {
+    s_playStartMs = ms;
+    s_playing = true;
+  }
 
   bool switched = false;
   uint16_t* bg = sharedBgBuf(14, &switched);
@@ -464,13 +472,16 @@ void renderCat(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Drain water stream
+  // Drain water stream & expanding micro-ripple
   int flowT = int(sec * 18.0f);
   for (int y = 34; y < 37; ++y) {
     int x = (y == 36) ? 20 : 19;
     float alpha = ((y * 3 + flowT) % 5 < 3) ? (0.1f + dim * 0.8f) : 0.35f;
     blendPixel(buf, x, y, bgr(0xfff0dc), alpha);
   }
+  int rip = int(fmodf(sec * 6.0f, 5.0f));
+  blendPixel(buf, 19 - rip, 37, rgb(225, 245, 255), (1.0f - rip * 0.2f) * 0.55f);
+  blendPixel(buf, 20 + rip, 37, rgb(225, 245, 255), (1.0f - rip * 0.2f) * 0.55f);
 
   // Water sparkles
   int waveT = int(sec * 4.0f);
@@ -487,6 +498,30 @@ void renderCat(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   uint32_t sp = uint32_t(int(sec * 6.0f));
   blendPixel(buf, 21, 36, rgb(255, 255, 255), (sp & 1U) ? 0.6f : 0.2f);
 
+  // Cozy potted tulip flower on left ledge (x=7..10, y=30..35)
+  fillRect(buf, 7, 33, 4, 3, scaleRGB(rgb(186, 92, 54), dim + 0.15f));
+  setPixel(buf, 8, 32, scaleRGB(rgb(64, 165, 68), dim + 0.15f));
+  setPixel(buf, 9, 31, scaleRGB(rgb(64, 165, 68), dim + 0.15f));
+  fillRect(buf, 8, 29, 2, 2, scaleRGB(rgb(255, 96, 134), dim + 0.2f));
+  setPixel(buf, 9, 29, scaleRGB(rgb(255, 215, 110), dim + 0.2f));
+
+  // Daytime fluttering golden butterfly OR nighttime warm fireflies!
+  if (s_night < 0.45f) {
+    float bx = 12.0f + fmodf(sec * 7.5f, 38.0f);
+    float by = 18.0f + sinf(sec * 4.2f) * 4.5f;
+    bool flap = ((ms / 130U) & 1U) == 0U;
+    setPixel(buf, int(bx), int(by), rgb(255, 215, 58));
+    setPixel(buf, int(bx) - 1, int(by) - (flap ? 1 : 0), rgb(255, 240, 128));
+    setPixel(buf, int(bx) + 1, int(by) - (flap ? 1 : 0), rgb(255, 240, 128));
+  } else {
+    for (int i = 0; i < 4; ++i) {
+      float fx = 10.0f + float(i * 13) + sinf(sec * 1.1f + float(i) * 1.8f) * 4.0f;
+      float fy = 20.0f + float((i & 1) * 7) + cosf(sec * 1.4f + float(i)) * 3.0f;
+      float glow = 0.45f + 0.55f * sinf(sec * 3.0f + float(i) * 2.1f);
+      blendPixel(buf, int(fx), int(fy), rgb(232, 255, 115), glow);
+    }
+  }
+
   // Cat palette
   SpritePal pal[7] = {
     { 'K', rgb(70, 40, 28) },
@@ -499,14 +534,47 @@ void renderCat(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   };
   float catDim = 1.0f - s_night * 0.35f;
   for (int i = 0; i < 7; ++i) {
-    if (pal[i].key != 'E' && pal[i].key != 'k') {
-      pal[i].col = scaleRGB(pal[i].col, catDim);
-    }
+    if (pal[i].key != 'E' && pal[i].key != 'k') pal[i].col = scaleRGB(pal[i].col, catDim);
   }
 
-  // Cat behavior state machine
+  // B-key playful reaction (4.5s): cat perks up, bouncing red yarn ball + floating pink hearts!
+  uint32_t playElapsed = ms - s_playStartMs;
+  if (s_playing && playElapsed >= 4500U) s_playing = false;
+
   int phase = int(fmodf(sec, 64.0f));
-  if (t.hour >= 7 && t.hour < 22 && phase >= 30) {
+  if (s_playing) {
+    if (playElapsed < 900U) {
+      drawSprite(buf, 36, 31, CAT_STRETCH, 10, pal, 7, false);
+    } else if (playElapsed < 2800U) {
+      uint32_t gStep = uint32_t(int(sec * 5.0f));
+      const char* const* spr = ((gStep & 1U) == 0U) ? CAT_GROOM_A : CAT_GROOM_B;
+      drawSprite(buf, 42, 28, spr, 13, pal, 7, false);
+    } else {
+      drawSprite(buf, 42, 28, CAT_SIT, 13, pal, 7, false);
+    }
+    // Bouncing red yarn ball hopping playfully toward the cat
+    float p = float(playElapsed) / 4500.0f;
+    int yx = 24 + int(sinf(p * 6.28318f * 1.5f) * 9.0f);
+    int yy = 38 - int(fabsf(sinf(p * 3.14159f * 6.0f)) * 7.0f);
+    fillCircleAA(buf, float(yx), float(yy), 1.8f, rgb(245, 72, 118));
+    setPixel(buf, yx - 1, yy - 1, rgb(255, 175, 200));
+    // 3 floating pink pixel hearts (♥) rising above the cat!
+    for (int i = 0; i < 3; ++i) {
+      float hp = float(playElapsed) / 2200.0f - float(i) * 0.25f;
+      if (hp > 0.0f && hp < 1.0f) {
+        int hx = 46 + (i - 1) * 5 + int(sinf(hp * 6.0f + float(i)) * 1.5f);
+        int hy = 25 - int(hp * 15.0f);
+        float ha = 1.0f - hp;
+        RGB hc = rgb(255, 96, 152);
+        blendPixel(buf, hx - 1, hy, hc, ha);
+        blendPixel(buf, hx + 1, hy, hc, ha);
+        blendPixel(buf, hx - 1, hy + 1, hc, ha);
+        blendPixel(buf, hx, hy + 1, hc, ha);
+        blendPixel(buf, hx + 1, hy + 1, hc, ha);
+        blendPixel(buf, hx, hy + 2, hc, ha);
+      }
+    }
+  } else if (t.hour >= 7 && t.hour < 22 && phase >= 30) {
     if (phase < 35) {
       drawSprite(buf, 36, 31, CAT_STRETCH, 10, pal, 7, false);
     } else if (phase < 46) {
@@ -514,9 +582,7 @@ void renderCat(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       const char* const* spr = ((gStep & 1U) == 0U) ? CAT_GROOM_A : CAT_GROOM_B;
       drawSprite(buf, 42, 28, spr, 13, pal, 7, false);
     } else {
-      if (fmodf(sec, 3.7f) < 0.15f) {
-        pal[4].col = pal[1].col; // blink
-      }
+      if (fmodf(sec, 3.7f) < 0.15f) pal[4].col = pal[1].col; // blink
       drawSprite(buf, 42, 28, CAT_SIT, 13, pal, 7, false);
     }
   } else {
@@ -549,6 +615,9 @@ void renderCity(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint32_t s_carStartMs = 0;
   static uint32_t s_nextCarMs = 0;
   static uint32_t s_rng = 0x13579bdfU;
+  static uint32_t s_seenB = 0;
+  struct CityFw { float cx, cy; uint32_t startMs; RGB col; bool active; };
+  static CityFw s_fw[3];
 
   bool switched = false;
   uint16_t* bg = sharedBgBuf(8, &switched);
@@ -557,6 +626,18 @@ void renderCity(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     s_carActive = false;
     s_nextCarMs = ms + 3000U;
     s_rng ^= ms + 0x9e3779b9U;
+    for (int i = 0; i < 3; ++i) s_fw[i].active = false;
+  }
+
+  // B-key interaction: launch 3 colorful rooftop fireworks + express speeding car!
+  if (consumeFaceAction(s_seenB, 6)) {
+    static const RGB FW_COLS[3] = { {255,212,68}, {72,238,255}, {255,86,178} };
+    for (int i = 0; i < 3; ++i) {
+      s_fw[i] = {float(14 + i * 18 + int(g2Rand(s_rng) % 7) - 3), float(18 + (i & 1) * 7), ms + uint32_t(i * 220), FW_COLS[i], true};
+    }
+    s_carActive = true;
+    s_carStartMs = ms;
+    s_carDirLeft = (g2Rand(s_rng) & 1U) != 0U;
   }
 
   int minutesOfDay = t.hour * 60 + t.minute;
@@ -566,6 +647,30 @@ void renderCity(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   }
 
   memcpy(buf, bg, 4096 * sizeof(uint16_t));
+  float sec = float(ms) / 1000.0f;
+
+  // High-altitude blinking plane / drone gliding gently across sky
+  int planeX = int(fmodf(sec * 5.2f, 84.0f)) - 10;
+  int planeY = 20 + int(sinf(sec * 0.4f) * 2.0f);
+  if (planeX >= 0 && planeX < 64) {
+    blendPixel(buf, planeX, planeY, rgb(210, 225, 245), 0.55f);
+    if (((ms / 380U) & 1U) == 0U) setPixel(buf, planeX + 1, planeY, rgb(255, 58, 58));
+  }
+
+  // Blinking red aviation beacons on skyscraper spires
+  if (fmodf(sec, 1.5f) < 0.55f) {
+    setPixel(buf, 11, 25, rgb(255, 46, 46));
+    setPixel(buf, 33, 21, rgb(255, 46, 46));
+    setPixel(buf, 52, 24, rgb(255, 46, 46));
+  }
+
+  // 2nd lane steady ambient traffic (crimson taillights moving left)
+  int lane2X = 70 - int(fmodf(sec * 13.0f, 80.0f));
+  if (lane2X >= -4 && lane2X < 64) {
+    fillRect(buf, lane2X, 57, 4, 1, rgb(85, 95, 128));
+    blendPixel(buf, lane2X + 4, 57, rgb(255, 52, 52), 0.75f);
+    blendPixel(buf, lane2X - 1, 57, rgb(255, 240, 180), 0.45f + s_night * 0.45f);
+  }
 
   // Passing car state machine
   if (!s_carActive && int32_t(ms - s_nextCarMs) >= 0) {
@@ -575,7 +680,7 @@ void renderCity(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   }
   if (s_carActive) {
     float elapsed = float(uint32_t(ms - s_carStartMs)) / 1000.0f;
-    float carX = -8.0f + elapsed * 22.0f;
+    float carX = -8.0f + elapsed * 24.0f;
     if (s_carDirLeft) carX = 64.0f - carX;
     int ix = int(carX);
 
@@ -587,13 +692,34 @@ void renderCity(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 
     int headX = s_carDirLeft ? (ix - 1) : (ix + 7);
     int headDir = s_carDirLeft ? -1 : 1;
-    blendPixel(buf, headX, 59, bgr(0xaaf0ff), 0.3f + s_night * 0.7f);
-    blendPixel(buf, headX + headDir, 59, bgr(0xaaf0ff), s_night * 0.4f);
+    blendPixel(buf, headX, 59, bgr(0xaaf0ff), 0.35f + s_night * 0.65f);
+    blendPixel(buf, headX + headDir, 59, bgr(0xaaf0ff), s_night * 0.45f);
+    // Warm crimson brake/taillight
+    int tailX = s_carDirLeft ? (ix + 6) : ix;
+    setPixel(buf, tailX, 59, rgb(255, 48, 48));
 
     if (carX > 72.0f || carX < -9.0f) {
       s_carActive = false;
-      s_nextCarMs = ms + 8000U + (g2Rand(s_rng) % 12000U);
+      s_nextCarMs = ms + 7000U + (g2Rand(s_rng) % 10000U);
     }
+  }
+
+  // B-key rooftop fireworks bursts
+  for (int i = 0; i < 3; ++i) {
+    if (!s_fw[i].active) continue;
+    int32_t fe = int32_t(ms - s_fw[i].startMs);
+    if (fe < 0) continue;
+    float p = float(fe) / 950.0f;
+    if (p >= 1.0f) { s_fw[i].active = false; continue; }
+    float a = 1.0f - p;
+    for (int k = 0; k < 12; ++k) {
+      float ang = float(k) * 0.5236f;
+      float r = p * 10.5f;
+      int fx = int(s_fw[i].cx + cosf(ang) * r);
+      int fy = int(s_fw[i].cy + sinf(ang) * r + p * p * 4.0f);
+      blendPixel(buf, fx, fy, s_fw[i].col, a);
+    }
+    if (p < 0.25f) fillCircleAA(buf, s_fw[i].cx, s_fw[i].cy, 2.0f * (1.0f - p * 4.0f), rgb(255, 255, 240));
   }
 
   // Time & date at top

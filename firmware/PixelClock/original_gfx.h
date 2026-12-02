@@ -334,7 +334,93 @@ void renderRooftop(uint16_t* buf, const TimeInfo& t, uint32_t ms);
 void renderGulls(uint16_t* buf, const TimeInfo& t, uint32_t ms);
 void renderStation(uint16_t* buf, const TimeInfo& t, uint32_t ms);
 void renderWindows(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+struct FaceActionBus {
+  uint32_t nonce = 0;   // Incremented each time user presses B on FACE screen
+  uint32_t lastMs = 0;
+  uint8_t faceId = 255; // Face ID active when B was pressed
+};
+extern FaceActionBus g_faceAction;
+
+static inline bool consumeFaceAction(uint32_t& seenNonce, uint8_t myFaceId) {
+  if (g_faceAction.faceId != myFaceId) {
+    seenNonce = g_faceAction.nonce;
+    return false;
+  }
+  if (seenNonce != g_faceAction.nonce) {
+    seenNonce = g_faceAction.nonce;
+    return true;
+  }
+  return false;
+}
+
+struct RainControl {
+  uint8_t mode = 0;         // 0=Auto(weather), 1=Light, 2=Medium, 3=Heavy
+  bool lightning = true;    // Lightning flash in NightRain & Puddle
+  bool rippleText = true;   // Ripple-distorted clock text in Puddle
+  bool weatherValid = false;
+  uint8_t weatherCode = 0;
+  int16_t windSpeed = 10;
+  bool isDay = false;
+  uint32_t boltNonce = 0;
+};
+extern RainControl g_rainCtrl;
+
+struct FaceFxConfig {
+  uint8_t magic = 0x46;
+  uint8_t version = 1;
+  // Pool (23)
+  uint8_t poolKoi = 2;       // 0..3 koi fish
+  uint8_t poolCaustic = 1;   // 0=soft, 1=normal, 2=strong
+  bool poolDayAuto = true;   // weather/daytime tint
+  // Aurora (24)
+  uint8_t auroraPal = 0;     // 0=emerald-violet, 1=cyan-ice, 2=crimson-polar
+  uint8_t auroraMeteor = 1;  // 0=off, 1=normal, 2=frequent
+  bool auroraReflect = true; // lake mirror reflection
+  // CyberAlley (25)
+  uint8_t cyberTheme = 0;    // 0=cyan-magenta, 1=gold-blue, 2=lime-violet
+  uint8_t cyberRain = 1;     // 0=off, 1=drizzle, 2=heavy
+  bool cyberTraffic = true;  // hover cars & alley steam
+  // SakuraTorii (26)
+  uint8_t sakuraTime = 0;    // 0=dusk, 1=night, 2=day, 3=auto-clock
+  uint8_t sakuraWind = 1;    // 0=gentle, 1=medium, 2=blizzard
+  // SunsetTrain (28)
+  uint8_t trainTime = 0;     // 0=sunset, 1=night, 2=day, 3=auto-clock
+  uint8_t trainSpeed = 1;    // 0=slow, 1=normal, 2=express
+  // CloudSea (29)
+  uint8_t cloudMode = 0;     // 0=sunrise, 1=starry-dusk, 2=day, 3=auto-clock
+  bool cloudStrobe = true;   // wingtip strobe beacon
+  // MoonWave (30)
+  uint8_t waveSwell = 1;     // 0=calm, 1=normal, 2=high
+  uint8_t waveStyle = 0;     // 0=gold-moon, 1=blood-moon, 2=ice-moon
+  bool waveSpray = true;     // sea-spray particles
+};
+extern FaceFxConfig g_faceFx;
+
+static inline void resolveRainParams(uint8_t& outLevel, bool& outStorm) {
+  // outLevel: 0=calm/sparse, 1=light, 2=medium, 3=heavy
+  if (g_rainCtrl.mode == 1) { outLevel = 1; outStorm = false; return; }
+  if (g_rainCtrl.mode == 2) { outLevel = 2; outStorm = false; return; }
+  if (g_rainCtrl.mode == 3) { outLevel = 3; outStorm = true;  return; }
+  // Auto weather-linked mode
+  if (!g_rainCtrl.weatherValid) { outLevel = 2; outStorm = false; return; }
+  uint8_t c = g_rainCtrl.weatherCode;
+  if (c >= 95) { outLevel = 3; outStorm = true; }
+  else if (c == 82 || (c >= 65 && c <= 67)) { outLevel = 3; outStorm = false; }
+  else if (c == 63 || c == 81) { outLevel = 2; outStorm = false; }
+  else if (c == 61 || c == 80 || (c >= 51 && c <= 57)) { outLevel = 1; outStorm = false; }
+  else { outLevel = 0; outStorm = false; }
+}
+
 void renderArch(uint16_t* buf, const TimeInfo& t, uint32_t ms);
 void renderPole(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderNightRain(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderPuddle(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderPool(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderAurora(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderCyberAlley(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderSakuraTorii(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderSunsetTrain(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderCloudSea(uint16_t* buf, const TimeInfo& t, uint32_t ms);
+void renderMoonWave(uint16_t* buf, const TimeInfo& t, uint32_t ms);
 
 } // namespace ogfx

@@ -483,6 +483,9 @@ void renderMoon(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint32_t s_meteorStartMs = 0;
   static float s_meteorX = 0.0f;
   static float s_meteorY = 0.0f;
+  static uint32_t s_seenB = 0;
+  static uint32_t s_twinMeteorMs = 0;
+  static bool s_twinActive = false;
 
   bool switched = false;
   uint16_t* bg = sharedBgBuf(9, &switched);
@@ -491,7 +494,18 @@ void renderMoon(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   if (!s_meteorInited || switched) {
     s_meteorInited = true;
     s_meteorActive = false;
+    s_twinActive = false;
     s_nextMeteorMs = ms + 4000U;
+  }
+
+  // B-key interaction: launch dramatic twin shooting star shower + stoke warm cabin chimney glow!
+  if (consumeFaceAction(s_seenB, 7)) {
+    s_meteorActive = true;
+    s_meteorStartMs = ms;
+    s_meteorX = 56.0f;
+    s_meteorY = 4.0f;
+    s_twinActive = true;
+    s_twinMeteorMs = ms + 220U;
   }
 
   if (switched || s_cachedDayKey != dayKey) {
@@ -510,14 +524,20 @@ void renderMoon(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     blendPixel(buf, s.x, s.y, s.col, tw);
   }
 
+  // Soft golden hillside fireflies drifting above meadow
+  for (int i = 0; i < 6; ++i) {
+    int fx = 6 + i * 10 + int(sinf(sec * 0.9f + float(i) * 1.7f) * 3.5f);
+    int fy = moonGroundY(fx) - 3 - int(fabsf(sinf(sec * 1.3f + float(i))) * 4.0f);
+    float glow = 0.35f + 0.65f * (0.5f + 0.5f * sinf(sec * 3.2f + float(i) * 2.1f));
+    blendPixel(buf, fx, fy, rgb(242, 255, 130), glow * 0.85f);
+  }
+
   // Shooting star / meteor
-  if (!s_meteorActive) {
-    if (int32_t(ms - s_nextMeteorMs) >= 0) {
-      s_meteorActive = true;
-      s_meteorStartMs = ms;
-      s_meteorX = float(g3Rand(0, 28) + 34);
-      s_meteorY = float(g3Rand(0, 10));
-    }
+  if (!s_meteorActive && int32_t(ms - s_nextMeteorMs) >= 0) {
+    s_meteorActive = true;
+    s_meteorStartMs = ms;
+    s_meteorX = float(g3Rand(0, 28) + 34);
+    s_meteorY = float(g3Rand(0, 10));
   }
   if (s_meteorActive) {
     float mt = float(ms - s_meteorStartMs) / 1000.0f;
@@ -533,16 +553,42 @@ void renderMoon(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       s_nextMeteorMs = ms + 15000U + uint32_t(g3Rand(0, 25000));
     }
   }
+  // Twin meteor from B-key shower
+  if (s_twinActive && int32_t(ms - s_twinMeteorMs) >= 0) {
+    float mt = float(ms - s_twinMeteorMs) / 1000.0f;
+    float fade = 1.0f - mt / 0.75f;
+    if (fade <= 0.0f) { s_twinActive = false; }
+    else {
+      for (int i = 0; i < 9; ++i) {
+        float fi = float(i);
+        int mx = int((46.0f - mt * 64.0f) + fi * 1.3f);
+        int my = int((8.0f + mt * 28.0f) - fi * 0.6f);
+        blendPixel(buf, mx, my, rgb(255, 232, 168), (1.0f - fi * 0.11f) * fade);
+      }
+    }
+  }
 
-  // Cabin warm window & door flicker
+  // Cabin warm window, cozy door light spill & rising chimney smoke puffs!
   int hy = moonGroundY(32);
-  float flk = 0.85f + sinf(sec * 7.3f) * 0.15f * sinf(sec * 3.1f);
+  bool stoked = s_twinActive || s_meteorActive;
+  float flk = (stoked ? 1.0f : 0.85f) + sinf(sec * 7.3f) * 0.15f * sinf(sec * 3.1f);
   RGB winCol = scaleRGB(bgr(0x56baff), flk);
   fillRect(buf, 30, hy - 4, 2, 2, winCol);
   RGB doorCol = scaleRGB(winCol, 0.8f);
   fillRect(buf, 34, hy - 4, 1, 4, doorCol);
-  blendPixel(buf, 29, hy - 4, winCol, 0.2f);
-  blendPixel(buf, 32, hy - 4, winCol, 0.2f);
+  blendPixel(buf, 29, hy - 4, winCol, 0.28f);
+  blendPixel(buf, 32, hy - 4, winCol, 0.28f);
+  // Warm golden light spilled onto grass outside cabin door
+  blendPixel(buf, 33, hy, winCol, 0.35f);
+  blendPixel(buf, 34, hy, winCol, 0.45f);
+  blendPixel(buf, 35, hy, winCol, 0.30f);
+  // Gentle curling chimney smoke puffs
+  for (int i = 0; i < 4; ++i) {
+    float sp = fmodf(sec * 0.45f + float(i) * 0.25f, 1.0f);
+    int sx = 35 + int(sinf(sp * 5.0f + float(i)) * 1.8f + sp * 3.0f);
+    int sy = hy - 8 - int(sp * 10.0f);
+    blendPixel(buf, sx, sy, rgb(180, 192, 218), (1.0f - sp) * (stoked ? 0.65f : 0.42f));
+  }
 
   // Clock time & date
   char str[16];
@@ -563,6 +609,9 @@ void renderPaddy(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static int s_cachedSeason = -1;
   static bool s_inited = false;
   static uint32_t s_lastMs = 0;
+  static uint32_t s_seenB = 0;
+  static uint32_t s_gustUntil = 0;
+  static int8_t s_seasonOffset = 0;
 
   bool switched = false;
   uint16_t* bg = sharedBgBuf(12, &switched);
@@ -577,14 +626,22 @@ void renderPaddy(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
+  // B-key interaction: cycle through Spring/Summer/Autumn/Winter seasons + trigger dramatic wind gust & bird flock!
+  if (consumeFaceAction(s_seenB, 10)) {
+    s_seasonOffset = int8_t((s_seasonOffset + 1) & 3);
+    s_gustUntil = ms + 3200U;
+  }
+  bool gust = int32_t(s_gustUntil - ms) > 0;
+
   float dt = fminf(float(ms - s_lastMs) / 1000.0f, 0.1f);
   s_lastMs = ms;
 
   int h = t.hour;
-  int season = 3;
-  if (h >= 5 && h <= 10) season = 0;
-  else if (h >= 11 && h <= 15) season = 1;
-  else if (h >= 16 && h <= 19) season = 2;
+  int baseSeason = 3;
+  if (h >= 5 && h <= 10) baseSeason = 0;
+  else if (h >= 11 && h <= 15) baseSeason = 1;
+  else if (h >= 16 && h <= 19) baseSeason = 2;
+  int season = (baseSeason + s_seasonOffset) & 3;
 
   if (switched || s_cachedSeason != season) {
     paddyBuildBg(bg, s_fieldMask, season);
@@ -595,7 +652,21 @@ void renderPaddy(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 
   const PaddyPal& pal = PADDY_PALS[season];
   float sec = float(ms) / 1000.0f;
-  float windAlpha = (season == 3) ? 0.2f : 0.38f;
+  float windSpd = gust ? 3.8f : 1.8f;
+  float windAlpha = (season == 3) ? 0.25f : (gust ? 0.56f : 0.38f);
+
+  // Soft drifting sunlit clouds in upper sky (spring/summer/autumn)
+  if (season != 3) {
+    RGB clCol = (season == 2) ? rgb(255, 212, 165) : rgb(255, 255, 255);
+    for (int i = 0; i < 2; ++i) {
+      int cx = int(fmodf(float(i * 34) + sec * (1.8f + float(i)), 80.0f)) - 12;
+      int cy = 15 + i * 5;
+      blendPixel(buf, cx + 1, cy - 1, clCol, 0.55f);
+      blendPixel(buf, cx + 2, cy - 1, clCol, 0.65f);
+      blendPixel(buf, cx + 3, cy - 1, clCol, 0.55f);
+      for (int dx = 0; dx < 6; ++dx) blendPixel(buf, cx + dx, cy, clCol, 0.65f);
+    }
+  }
 
   // Wind waves on paddy & spring water glint
   for (int y = 0; y < 64; ++y) {
@@ -603,9 +674,9 @@ void renderPaddy(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       uint8_t m = s_fieldMask[y * 64 + x];
       if (m == 1) {
         float ry = paddyRidgeY(x);
-        float w1 = sinf(((float(y) - ry) * 0.35f + float(x) * 0.22f) - sec * 1.8f);
-        float w2 = sinf(float(x) * 0.5f - sec * 1.1f);
-        if (w1 + w2 * 0.4f > 1.15f) {
+        float w1 = sinf(((float(y) - ry) * 0.35f + float(x) * 0.22f) - sec * windSpd);
+        float w2 = sinf(float(x) * 0.5f - sec * (windSpd * 0.62f));
+        if (w1 + w2 * 0.4f > (gust ? 0.88f : 1.15f)) {
           blendPixel(buf, x, y, pal.windHi, windAlpha);
         }
       } else if (m == 2) {
@@ -616,10 +687,20 @@ void renderPaddy(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Foreground 7 rice stalks
+  // Charming tiny red-hat wooden scarecrow on distant ridge (x=52)
+  int scY = int(paddyRidgeY(52)) + 1;
+  if (scY > 22 && scY < 48) {
+    fillRect(buf, 52, scY - 5, 1, 5, rgb(92, 58, 34));
+    fillRect(buf, 50, scY - 3, 5, 1, rgb(126, 82, 46));
+    fillRect(buf, 51, scY - 6, 3, 1, rgb(212, 62, 48));
+    setPixel(buf, 52, scY - 7, rgb(245, 195, 92));
+  }
+
+  // Foreground 7 rice stalks (bending further during wind gust!)
+  float swayAmp = gust ? 3.2f : 1.5f;
   for (int i = 0; i < 7; ++i) {
     float bx = float((i & 1) * 3 + i * 10 + 3);
-    float sway = sinf(sec * 1.6f + float(i) * 0.9f) * 1.5f;
+    float sway = sinf(sec * (gust ? 3.4f : 1.6f) + float(i) * 0.9f) * swayAmp + (gust ? 1.5f : 0.0f);
     if (season == 2) {
       float tx = bx + sway * 0.5f;
       drawLineAA(buf, bx, 64.0f, tx, 50.0f, 1.0f, bgr(0x287896));
@@ -646,37 +727,30 @@ void renderPaddy(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Seasonal ambient particles (snow / dragonflies / birds)
-  float birdSpeed = (season == 1) ? 14.0f : 5.0f;
+  // Seasonal ambient particles (snow / dragonflies / startled bird flock!)
+  float birdSpeed = (season == 1 || gust) ? 16.0f : 6.0f;
+  int birdCount = gust ? 5 : 2;
   for (int i = 0; i < 26; ++i) {
     PaddyParticle& p = s_particles[i];
     if (season == 3) {
-      p.y += float((i & 3) * 2 + 5) * dt;
-      p.x += sinf(p.phase + sec * 0.8f) * 4.0f * dt;
-      if (p.y > 64.0f) {
-        p.y = -1.0f;
-        p.x = float(g3Rand(0, 64));
-      }
+      p.y += float((i & 3) * 2 + (gust ? 9 : 5)) * dt;
+      p.x += (sinf(p.phase + sec * 0.8f) * 4.0f + (gust ? 10.0f : 0.0f)) * dt;
+      if (p.y > 64.0f) { p.y = -1.0f; p.x = float(g3Rand(0, 64)); }
+      if (p.x > 64.0f) p.x -= 64.0f;
       float a = ((i % 3) == 0) ? 1.0f : 0.7f;
       blendPixel(buf, int(p.x), int(p.y), bgr(0xfff0ec), a);
-    } else if (season == 2 && i < 3) {
-      int dx = int(float((i + 1) * 16) + sinf(p.phase + sec * 0.6f) * 9.0f);
-      int dy = int(float(i * 3 + 36) + sinf(p.phase + sec * 1.4f) * 3.0f);
+    } else if (season == 2 && i < 4) {
+      int dx = int(float((i + 1) * 13) + sinf(p.phase + sec * 0.7f) * 9.0f);
+      int dy = int(float(i * 3 + 35) + sinf(p.phase + sec * 1.4f) * 3.0f);
       setPixel(buf, dx, dy, bgr(0x2832d2));
       setPixel(buf, dx + 1, dy, bgr(0x2832d2));
-      if (fmodf(float(i) + sec * 9.0f, 1.0f) < 0.5f) {
-        blendPixel(buf, dx, dy - 1, bgr(0xdcf0ff), 0.6f);
-      }
-    } else if (season != 2 && i < 2) {
+      if (fmodf(float(i) + sec * 9.0f, 1.0f) < 0.5f) blendPixel(buf, dx, dy - 1, bgr(0xdcf0ff), 0.6f);
+    } else if (season != 2 && i < birdCount) {
       p.x += birdSpeed * dt;
-      if (p.x > 70.0f) {
-        p.x = -6.0f;
-        p.y = float(g3Rand(0, 10) + 18);
-      }
-      int wing = (fmodf(p.phase + sec * 2.0f, 1.0f) < 0.5f) ? 1 : 0;
+      if (p.x > 70.0f) { p.x = -6.0f; p.y = float(g3Rand(0, 10) + 17); }
+      int wing = (fmodf(p.phase + sec * 2.6f, 1.0f) < 0.5f) ? 1 : 0;
       RGB bc = (season == 0) ? rgb(250, 250, 250) : bgr(0x32221e);
-      int bx = int(p.x);
-      int by = int(p.y);
+      int bx = int(p.x), by = int(p.y);
       setPixel(buf, bx, by, bc);
       setPixel(buf, bx - 1, by - wing, bc);
       setPixel(buf, bx + 1, by - wing, bc);
@@ -713,6 +787,10 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint8_t s_state = 0;
   static uint8_t s_slimeType = 0;
   static int s_gold = 0;
+  static uint32_t s_seenB = 0;
+  static bool s_waveActive = false;
+  static float s_waveX = 0.0f;
+  static uint32_t s_waveStartMs = 0;
 
   if (!s_inited) {
     s_inited = true;
@@ -721,19 +799,41 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     s_nextSpawnMs = ms + 2500U;
   }
 
+  // B-key interaction: Hero fires a Golden Sword Energy Wave (+ instantly spawns/slays a Golden King Slime for +5G!)
+  if (consumeFaceAction(s_seenB, 1)) {
+    s_waveActive = true;
+    s_waveX = 22.0f;
+    s_waveStartMs = ms;
+    if (s_state == 0) {
+      s_state = 1;
+      s_slimeX = 52.0f;
+      s_slimeType = 2; // golden bonus slime!
+    }
+  }
+
   float dt = fminf(float(ms - s_lastMs) / 1000.0f, 0.1f);
   s_lastMs = ms;
+
+  // Update Hero Golden Energy Wave
+  if (s_waveActive) {
+    s_waveX += dt * 58.0f;
+    if (s_state == 1 && s_waveX >= s_slimeX - 2.0f) {
+      s_state = 2;
+      s_fightStartMs = ms - 520U; // instant explosion!
+      s_gold += 4;                // bonus +5G total!
+      s_waveActive = false;
+    }
+    if (s_waveX > 66.0f) s_waveActive = false;
+  }
 
   // Update quest state machine
   if (s_state != 2) {
     s_mountainScroll += dt * 2.5f;
     s_groundScroll += dt * 12.0f;
-    if (s_state == 0) {
-      if (int32_t(ms - s_nextSpawnMs) >= 0) {
-        s_state = 1;
-        s_slimeX = 66.0f;
-        s_slimeType = uint8_t(g3Rand(0, 3));
-      }
+    if (s_state == 0 && int32_t(ms - s_nextSpawnMs) >= 0) {
+      s_state = 1;
+      s_slimeX = 66.0f;
+      s_slimeType = uint8_t(g3Rand(0, 3));
     }
     if (s_state == 1) {
       s_slimeX -= dt * 14.0f;
@@ -754,8 +854,18 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   Daylight dl = daylight(t.hour * 60 + t.minute);
   for (int y = 0; y < 31; ++y) {
     RGB c = lerpRGB(dl.skyTop, dl.skyBot, float(y) / 30.0f);
-    for (int x = 0; x < 64; ++x) {
-      setPixel(buf, x, y, c);
+    for (int x = 0; x < 64; ++x) setPixel(buf, x, y, c);
+  }
+
+  // Drifting pixel clouds during daytime
+  if (dl.night < 0.6f) {
+    float clDim = 1.0f - dl.night * 0.5f;
+    RGB clCol = scaleRGB(rgb(255, 250, 244), clDim);
+    for (int i = 0; i < 2; ++i) {
+      int cx = 66 - int(fmodf(s_mountainScroll * 0.65f + float(i * 34), 78.0f));
+      int cy = 6 + i * 6;
+      fillRect(buf, cx + 1, cy, 6, 2, clCol);
+      fillRect(buf, cx, cy + 1, 8, 1, clCol);
     }
   }
 
@@ -783,9 +893,7 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   for (int x = 0; x < 64; ++x) {
     float u = float(x) + s_mountainScroll;
     int mh = int((24.0f - fabsf(sinf(u * 0.07f)) * 4.0f) - sinf(u * 0.19f) * 2.0f);
-    for (int y = mh; y < 31; ++y) {
-      setPixel(buf, x, y, mtnCol);
-    }
+    for (int y = mh; y < 31; ++y) setPixel(buf, x, y, mtnCol);
   }
 
   // Grass verge & dirt road (y = 31..40)
@@ -794,12 +902,10 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   RGB roadCol = lerpRGB(bgr(0x649cc4), bgr(0x282e38), dl.night);
   for (int y = 31; y < 41; ++y) {
     RGB rowCol = (y <= 35) ? ((y == 31) ? grassHi : grassCol) : roadCol;
-    for (int x = 0; x < 64; ++x) {
-      setPixel(buf, x, y, rowCol);
-    }
+    for (int x = 0; x < 64; ++x) setPixel(buf, x, y, rowCol);
   }
 
-  // Scrolling bushes & pebbles
+  // Scrolling bushes, wildflowers & pebbles
   RGB bushDark = scaleRGB(bushCol, 0.8f);
   RGB roadDark = scaleRGB(roadCol, 0.75f);
   float gMod = fmodf(s_groundScroll, 77.0f);
@@ -808,22 +914,30 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     setPixel(buf, rx - 6, 33, bushDark);
     setPixel(buf, rx - 5, 32, bushDark);
     setPixel(buf, rx - 4, 33, bushDark);
+    if ((k % 22) == 4) setPixel(buf, rx - 5, 31, rgb(255, 224, 92));
     setPixel(buf, rx - 1, 38, roadDark);
   }
 
-  // Hero sprite
+  // Hero sprite (shows attack pose during wave cast too!)
   uint32_t fightElapsed = ms - s_fightStartMs;
   const char* const* heroRows = HERO_WALK1;
-  if (s_state == 2) {
-    if (uint32_t(fightElapsed - 151U) <= 368U) {
-      heroRows = HERO_ATK;
-    } else {
-      heroRows = HERO_WALK1;
-    }
-  } else {
+  if ((s_waveActive && (ms - s_waveStartMs) < 280U) || (s_state == 2 && uint32_t(fightElapsed - 151U) <= 368U)) {
+    heroRows = HERO_ATK;
+  } else if (s_state != 2) {
     heroRows = ((int(s_groundScroll / 3.0f) & 1) == 0) ? HERO_WALK2 : HERO_WALK1;
   }
   drawSprite(buf, 12, 27, heroRows, 12, HERO_PAL, 11, false);
+
+  // Golden Sword Energy Wave projectile from B key!
+  if (s_waveActive) {
+    int wx = int(s_waveX);
+    for (int dy = -3; dy <= 3; ++dy) {
+      int arcX = wx - (dy * dy) / 3;
+      setPixel(buf, arcX, 34 + dy, rgb(255, 232, 92));
+      blendPixel(buf, arcX - 1, 34 + dy, rgb(255, 138, 36), 0.75f);
+      blendPixel(buf, arcX - 2, 34 + dy, rgb(255, 82, 24), 0.42f);
+    }
+  }
 
   // Sword slash arc
   if (s_state == 2 && uint32_t(fightElapsed - 201U) < 219U) {
@@ -835,7 +949,7 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Slime enemy & defeat burst
+  // Slime enemy & defeat burst + golden coin pop
   if (s_state != 0) {
     const RGB* sc = SLIME_COLS[s_slimeType % 3];
     SpritePal slimePal[4] = {
@@ -862,11 +976,16 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
         int py = int(36.0f + sinf(ang) * p * 7.0f);
         blendPixel(buf, px, py, sc[2], fade);
       }
-      blendPixel(buf, int(s_slimeX) + 3, 31 - int(p * 6.0f), bgr(0x46d2ff), fade);
+      // Rising spinning golden coin
+      int cy = 31 - int(p * 8.0f);
+      blendPixel(buf, int(s_slimeX) + 3, cy, rgb(255, 224, 68), fade);
+      blendPixel(buf, int(s_slimeX) + 4, cy, rgb(255, 185, 36), fade);
     }
   }
 
-  // Bottom RPG dialog box (y = 41..63)
+  // Bottom RPG dialog box (y = 41..63) + mini green HP/EXP bar at top-left (x=2, y=2)
+  fillRect(buf, 2, 2, 16, 3, rgb(18, 12, 24));
+  fillRect(buf, 3, 3, 14, 1, rgb(76, 232, 112));
   fillRect(buf, 0, 41, 64, 23, bgr(0x140808));
   for (int y = 43; y < 62; ++y) {
     RGB c = lerpRGB(bgr(0x963424), bgr(0x50160e), float(y - 43) / 19.0f);
@@ -890,7 +1009,6 @@ void renderQuest(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   sprintf(str, "%dG", s_gold);
   drawSmallTextShadow(buf, 60 - smallTextWidth(str, 1), 56, str, bgr(0x50d2ff), 1, nullptr);
 
-  // Blinking RPG prompt cursor at (57,50), (58,50), (57,51)
   if (((ms / 500U) & 1U) != 0) {
     buf[50 * 64 + 57] = 0xffff;
     buf[50 * 64 + 58] = 0xffff;

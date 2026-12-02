@@ -57,11 +57,11 @@ struct AlarmEngine {
 };
 struct Debouncer {
  Key candidate=NONE,held=NONE;uint32_t changed=0,repeatAt=0;
- Key update(Key raw,uint32_t ms){
+ Key update(Key raw,uint32_t ms,bool allowRepeat=true){
   if(raw!=candidate){candidate=raw;changed=ms;}
   if(ms-changed<35)return NONE;
   if(held!=candidate){held=candidate;repeatAt=ms+500;return held;}
-  if(held>=UP&&held<=RIGHT&&(int32_t)(ms-repeatAt)>=0){repeatAt=ms+150;return held;}
+  if(allowRepeat&&held>=UP&&held<=RIGHT&&(int32_t)(ms-repeatAt)>=0){repeatAt=ms+150;return held;}
   return NONE;
  }
 };

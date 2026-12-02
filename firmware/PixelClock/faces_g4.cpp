@@ -668,6 +668,8 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint32_t s_nextSlideMs = 0;
   static float s_trailAcc = 0.0f;
   static Rng32 s_rng(0x5241494eu);
+  static uint32_t s_seenB = 0;
+  static uint32_t s_flashUntil = 0;
 
   bool switched = false;
   uint16_t* baseBg = sharedBgBuf(13, &switched);
@@ -679,9 +681,7 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       s_drops[i].y = static_cast<float>(s_rng.range(1, 63));
       s_drops[i].r = static_cast<float>(s_rng.range(0, 120)) / 100.0f + 0.8f;
     }
-    for (int i = 0; i < 4; ++i) {
-      s_slides[i].active = false;
-    }
+    for (int i = 0; i < 4; ++i) s_slides[i].active = false;
     s_nextSlideMs = ms + 800U;
     s_lastUpdateMs = ms;
     s_lastFrameMs = ms - 33U;
@@ -690,6 +690,23 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     s_inited = true;
   } else if (switched) {
     rainBuildBackground(baseBg, s_wetBg);
+  }
+
+  // B-key interaction: sudden heavy raindrop squall (all 4 big droplets race down glass) + lightning flash!
+  if (consumeFaceAction(s_seenB, 11)) {
+    s_flashUntil = ms + 240U;
+    for (int i = 0; i < 4; ++i) {
+      RainSlideDrop& s = s_slides[i];
+      s.x = float(10 + i * 14 + s_rng.range(-3, 4));
+      s.y = float(4 + s_rng.range(0, 12));
+      s.r = 2.0f + float(s_rng.range(0, 40)) * 0.01f;
+      s.vy = 10.0f;
+      s.pause = 0.0f;
+      s.targetX = s.x;
+      s.dir = (i & 1) ? 1 : -1;
+      s.seed = s_rng.range(1, 100000);
+      s.active = true;
+    }
   }
 
   if (ms - s_lastFrameMs > 32U) {
@@ -732,10 +749,7 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     for (int i = 0; i < 4; ++i) {
       RainSlideDrop& s = s_slides[i];
       if (!s.active) continue;
-      if (s.pause > 0.0f) {
-        s.pause -= dt;
-        continue;
-      }
+      if (s.pause > 0.0f) { s.pause -= dt; continue; }
 
       int rx = static_cast<int>(roundf(s.x));
       int iy = static_cast<int>(s.y);
@@ -759,17 +773,10 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
           if (nx >= 1 && nx <= 62 && ny < 64) {
             float cost = hashFloat(nx >> 1, ny4, s.seed) * 0.6f
                        + hashFloat(nx, ny, s.seed + 1) * 0.4f;
-            if (ny >= 0 && s_trail[ny * 64 + nx] > 80U) {
-              cost -= 0.6f;
-            }
-            if (static_cast<int>(s.dir) * dx < 0) {
-              cost += 0.12f;
-            }
+            if (ny >= 0 && s_trail[ny * 64 + nx] > 80U) cost -= 0.6f;
+            if (static_cast<int>(s.dir) * dx < 0) cost += 0.12f;
             cost += static_cast<float>(dx < 0 ? -dx : dx) * 0.1f;
-            if (cost < bestCost) {
-              bestCost = cost;
-              bestDx = dx;
-            }
+            if (cost < bestCost) { bestCost = cost; bestDx = dx; }
           }
         }
         s.targetX = static_cast<float>(rx) + static_cast<float>(bestDx) * 0.9f;
@@ -817,9 +824,7 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
         s_drops[k].r = 0.6f;
       }
 
-      if (s.y > 66.0f) {
-        s.active = false;
-      }
+      if (s.y > 66.0f) s.active = false;
     }
   }
 
@@ -831,6 +836,20 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     } else {
       RGB c = lerpRGB(from565(baseBg[i]), from565(s_wetBg[i]), static_cast<float>(tr) / 255.0f);
       buf[i] = to565(c);
+    }
+  }
+
+  // Softly breathing distant warm streetlamp & neon bokeh behind foggy glass
+  float sec = static_cast<float>(ms) / 1000.0f;
+  float bPulse = 0.55f + 0.45f * sinf(sec * 1.4f);
+  fillCircleAA(buf, 12.0f, 44.0f, 3.2f, scaleRGB(rgb(255, 162, 64), 0.25f * bPulse));
+  fillCircleAA(buf, 52.0f, 38.0f, 2.8f, scaleRGB(rgb(64, 212, 255), 0.25f * (1.0f - bPulse * 0.4f)));
+
+  // Lightning flash overlay from B key
+  if (int32_t(s_flashUntil - ms) > 0) {
+    float f = float(s_flashUntil - ms) / 240.0f;
+    for (int i = 0; i < 4096; ++i) {
+      buf[i] = to565(lerpRGB(from565(buf[i]), rgb(215, 232, 255), f * 0.48f));
     }
   }
 
@@ -852,7 +871,7 @@ void renderRain(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 }
 
 void renderSakura(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
-  static SakuraPetal s_petals[14];
+  static SakuraPetal s_petals[24];
   static SakuraStar s_stars[18];
   static int s_starCount = 0;
   static float s_night = 0.0f;
@@ -861,19 +880,25 @@ void renderSakura(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint32_t s_lastUpdateMs = 0;
   static bool s_inited = false;
   static Rng32 s_rng(0x53414b55u);
+  static uint32_t s_seenB = 0;
+  static uint32_t s_gustUntil = 0;
 
   bool switched = false;
   uint16_t* bgBuf = sharedBgBuf(2, &switched);
 
   if (!s_inited) {
-    for (int i = 0; i < 14; ++i) {
-      sakuraSpawnPetal(s_rng, s_petals[i], true);
-    }
+    for (int i = 0; i < 24; ++i) sakuraSpawnPetal(s_rng, s_petals[i], true);
     s_lastUpdateMs = ms;
     s_lastFrameMs = ms - 50U;
     s_lastCacheKey = -1;
     s_inited = true;
   }
+
+  // B-key interaction: 4-second swirling Sakura Blizzard!
+  if (consumeFaceAction(s_seenB, 0)) {
+    s_gustUntil = ms + 4000U;
+  }
+  bool gust = int32_t(s_gustUntil - ms) > 0;
 
   int minutesOfDay = t.hour * 60 + t.minute;
   int cacheKey = t.day * 1440 + minutesOfDay;
@@ -882,20 +907,20 @@ void renderSakura(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     s_lastCacheKey = cacheKey;
   }
 
-  if (ms - s_lastFrameMs > 49U) {
+  int activeN = gust ? 24 : 16;
+  if (ms - s_lastFrameMs > 39U) {
     s_lastFrameMs = ms;
     float dt = static_cast<float>(ms - s_lastUpdateMs) / 1000.0f;
     if (dt > 0.2f) dt = 0.2f;
     s_lastUpdateMs = ms;
 
     float tSec = static_cast<float>(ms) / 1000.0f;
-    for (int i = 0; i < 14; ++i) {
+    float gMul = gust ? 2.4f : 1.0f;
+    for (int i = 0; i < 24; ++i) {
       SakuraPetal& p = s_petals[i];
-      p.x += (p.vx + sinf(p.phase + tSec * 1.7f) * 2.5f) * dt;
-      p.y += p.vy * dt;
-      if (p.y > 63.0f || p.x > 64.0f) {
-        sakuraSpawnPetal(s_rng, p, false);
-      }
+      p.x += (p.vx * gMul + sinf(p.phase + tSec * (gust ? 3.2f : 1.7f)) * (gust ? 6.0f : 2.5f)) * dt;
+      p.y += p.vy * (gust ? 1.35f : 1.0f) * dt;
+      if (p.y > 63.0f || p.x > 64.0f) sakuraSpawnPetal(s_rng, p, false);
     }
   }
 
@@ -908,6 +933,16 @@ void renderSakura(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     blendPixel(buf, s_stars[i].x, s_stars[i].y, bgr(0xfff0eb), a);
   }
 
+  // Passing tiny swallow bird gliding across upper sky
+  int swX = int(fmodf(tSec * 9.5f, 92.0f)) - 12;
+  int swY = 14 + int(sinf(tSec * 2.1f) * 2.5f);
+  int swWing = (fmodf(tSec * 4.0f, 1.0f) < 0.5f) ? 1 : 0;
+  RGB swCol = lerpRGB(rgb(42, 46, 68), rgb(18, 20, 36), s_night);
+  setPixel(buf, swX, swY, swCol);
+  setPixel(buf, swX - 1, swY - swWing, swCol);
+  setPixel(buf, swX + 1, swY - swWing, swCol);
+
+  // Shimmering river + bobbing floating pink petals on water surface
   int shimmerShift = static_cast<int>(ms / 350U);
   float shimmerAlpha = (1.0f - s_night * 0.6f) * 0.35f;
   for (int y = 43; y < 49; y += 2) {
@@ -917,8 +952,13 @@ void renderSakura(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       }
     }
   }
+  for (int i = 0; i < 4; ++i) {
+    int rx = int(fmodf(float(i * 17) + tSec * 2.8f, 64.0f));
+    int ry = 44 + (i & 1) * 2;
+    blendPixel(buf, rx, ry, rgb(255, 186, 214), 0.78f);
+  }
 
-  for (int i = 0; i < 14; ++i) {
+  for (int i = 0; i < activeN; ++i) {
     const SakuraPetal& p = s_petals[i];
     RGB base = (p.type == 0U) ? rgb(255, 226, 236) : rgb(255, 180, 206);
     RGB col = lerpRGB(base, bgr(0x8c5a78), s_night * 0.4f);
@@ -928,9 +968,7 @@ void renderSakura(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     setPixel(buf, ix + 1, iy, col);
     if (p.type != 1U) {
       setPixel(buf, ix, iy + 1, scaleRGB(col, 0.85f));
-      if (p.type == 2U) {
-        setPixel(buf, ix + 1, iy + 1, scaleRGB(col, 0.75f));
-      }
+      if (p.type == 2U) setPixel(buf, ix + 1, iy + 1, scaleRGB(col, 0.75f));
     }
   }
 
@@ -961,6 +999,8 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static uint32_t s_nextFireMs = 0;
   static bool s_inited = false;
   static Rng32 s_rng(0x53484f54u);
+  static uint32_t s_seenB = 0;
+  static uint32_t s_shieldUntil = 0;
 
   if (!s_inited) {
     for (int i = 0; i < 6; ++i) s_enemies[i].active = false;
@@ -976,6 +1016,27 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     s_inited = true;
   }
 
+  // B-key interaction: Triple-spread Mega Plasma Volley + Energy Shield Flash!
+  if (consumeFaceAction(s_seenB, 8)) {
+    s_shieldUntil = ms + 1200U;
+    static const float OFFSETS[3] = {-3.0f, 0.0f, 3.0f};
+    int fired = 0;
+    for (int i = 0; i < 8 && fired < 3; ++i) {
+      if (!s_bullets[i].active) {
+        s_bullets[i].active = true;
+        s_bullets[i].x = fmaxf(2.0f, fminf(61.0f, s_shipX + 4.0f + OFFSETS[fired]));
+        s_bullets[i].y = 52.0f;
+        fired++;
+      }
+    }
+    // Also immediately spawn a juicy UFO target if screen is quiet
+    bool anyActive = false;
+    for (int i = 0; i < 6; ++i) if (s_enemies[i].active) anyActive = true;
+    if (!anyActive) {
+      s_enemies[0] = {true, true, s_shipX, 16.0f, 6.5f, 0.0f};
+    }
+  }
+
   static const float STAR_SPEEDS[3] = {4.0f, 9.0f, 18.0f};
   static const RGB STAR_COLS[3] = {
     rgb(60, 60, 90),
@@ -988,9 +1049,7 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     float dt = fminf(static_cast<float>(ms - s_lastUpdateMs) / 1000.0f, 0.1f);
     s_lastUpdateMs = ms;
 
-    for (int i = 0; i < 3; ++i) {
-      s_starScroll[i] = fmodf(s_starScroll[i] + STAR_SPEEDS[i] * dt, 64.0f);
-    }
+    for (int i = 0; i < 3; ++i) s_starScroll[i] = fmodf(s_starScroll[i] + STAR_SPEEDS[i] * dt, 64.0f);
 
     if (static_cast<int32_t>(ms - s_nextSpawnMs) >= 0) {
       for (int i = 0; i < 6; ++i) {
@@ -1010,9 +1069,7 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 
     const ShooterEnemy* target = nullptr;
     for (int i = 0; i < 6; ++i) {
-      if (s_enemies[i].active && (!target || s_enemies[i].y > target->y)) {
-        target = &s_enemies[i];
-      }
+      if (s_enemies[i].active && (!target || s_enemies[i].y > target->y)) target = &s_enemies[i];
     }
 
     float wantX;
@@ -1030,8 +1087,7 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     if (s_shipX < 0.0f) s_shipX = 0.0f;
     else if (s_shipX > 55.0f) s_shipX = 55.0f;
 
-    if (target && target->y > 24.0f && dist < 3.0f &&
-        static_cast<int32_t>(ms - s_nextFireMs) >= 0) {
+    if (target && target->y > 24.0f && dist < 3.0f && static_cast<int32_t>(ms - s_nextFireMs) >= 0) {
       for (int i = 0; i < 8; ++i) {
         if (!s_bullets[i].active) {
           s_bullets[i].active = true;
@@ -1046,9 +1102,7 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     for (int i = 0; i < 8; ++i) {
       if (s_bullets[i].active) {
         s_bullets[i].y -= dt * 60.0f;
-        if (s_bullets[i].y < 13.0f) {
-          s_bullets[i].active = false;
-        }
+        if (s_bullets[i].y < 13.0f) s_bullets[i].active = false;
       }
     }
 
@@ -1056,19 +1110,14 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       ShooterEnemy& e = s_enemies[i];
       if (!e.active) continue;
       e.y += e.vy * dt;
-      if (e.isUfo) {
-        e.x += sinf(static_cast<float>(ms) / 400.0f + e.phase) * 10.0f * dt;
-      }
-      if (e.y > 64.0f) {
-        e.active = false;
-        continue;
-      }
+      if (e.isUfo) e.x += sinf(static_cast<float>(ms) / 400.0f + e.phase) * 10.0f * dt;
+      if (e.y > 64.0f) { e.active = false; continue; }
       int ew = e.isUfo ? 8 : 6;
       int eh = e.isUfo ? 4 : 6;
       for (int j = 0; j < 8; ++j) {
         ShooterBullet& b = s_bullets[j];
         if (!b.active) continue;
-        if (b.x >= e.x && b.x < e.x + static_cast<float>(ew) &&
+        if (b.x >= e.x - 1.0f && b.x < e.x + static_cast<float>(ew) + 1.0f &&
             b.y >= e.y && b.y < e.y + static_cast<float>(eh)) {
           b.active = false;
           e.active = false;
@@ -1089,22 +1138,22 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
 
     for (int i = 0; i < 6; ++i) {
-      if (s_exps[i].active && (ms - s_exps[i].startMs) > 450U) {
-        s_exps[i].active = false;
-      }
+      if (s_exps[i].active && (ms - s_exps[i].startMs) > 450U) s_exps[i].active = false;
     }
   }
 
-  // Render background & parallax stars
+  // Deep space nebula wisps + parallax stars
   fillScreen(buf, bgr(0x0a0202));
+  float nebY = fmodf(s_starScroll[0] * 0.5f, 64.0f);
+  fillCircleAA(buf, 18.0f, fmodf(28.0f + nebY, 54.0f) + 10.0f, 11.0f, rgb(18, 8, 34));
+  fillCircleAA(buf, 48.0f, fmodf(44.0f + nebY * 0.7f, 54.0f) + 10.0f, 9.0f, rgb(8, 22, 34));
+
   for (int layer = 0; layer < 3; ++layer) {
     int scroll = static_cast<int>(s_starScroll[layer]);
     for (int i = 0; i < 12; ++i) {
       int sx = static_cast<int>(hash3(i, layer, 21) & 63U);
       int sy = (static_cast<int>(hash3(i, layer, 22) & 63U) + scroll) & 63;
-      if (sy > 12) {
-        setPixel(buf, sx, sy, STAR_COLS[layer]);
-      }
+      if (sy > 12) setPixel(buf, sx, sy, STAR_COLS[layer]);
     }
   }
 
@@ -1122,25 +1171,22 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   for (int i = 0; i < 6; ++i) {
     const ShooterEnemy& e = s_enemies[i];
     if (!e.active) continue;
-    int ix = static_cast<int>(e.x);
-    int iy = static_cast<int>(e.y);
-    if (e.isUfo) {
-      drawSprite(buf, ix, iy, SHOOTER_UFO_SPRITE, 5, ufoPal, 3, false);
-    } else {
-      drawSprite(buf, ix, iy, SHOOTER_ASTEROID_SPRITE, 6, ASTEROID_PAL, 2, false);
-    }
+    int ix = static_cast<int>(e.x), iy = static_cast<int>(e.y);
+    if (e.isUfo) drawSprite(buf, ix, iy, SHOOTER_UFO_SPRITE, 5, ufoPal, 3, false);
+    else drawSprite(buf, ix, iy, SHOOTER_ASTEROID_SPRITE, 6, ASTEROID_PAL, 2, false);
   }
 
-  // Render bullets
+  // Render glowing plasma bullets
+  bool shielded = int32_t(s_shieldUntil - ms) > 0;
   for (int i = 0; i < 8; ++i) {
     if (!s_bullets[i].active) continue;
-    int bx = static_cast<int>(s_bullets[i].x);
-    int by = static_cast<int>(s_bullets[i].y);
-    setPixel(buf, bx, by, bgr(0xa0ff78));
-    setPixel(buf, bx, by + 1, bgr(0x50a028));
+    int bx = static_cast<int>(s_bullets[i].x), by = static_cast<int>(s_bullets[i].y);
+    setPixel(buf, bx, by, shielded ? rgb(120, 255, 255) : bgr(0xa0ff78));
+    setPixel(buf, bx, by + 1, shielded ? rgb(45, 180, 255) : bgr(0x50a028));
+    blendPixel(buf, bx, by + 2, rgb(80, 210, 255), 0.45f);
   }
 
-  // Render explosions
+  // Render explosions with expanding shockwave
   for (int i = 0; i < 6; ++i) {
     const ShooterExplosion& ex = s_exps[i];
     if (!ex.active) continue;
@@ -1148,16 +1194,23 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     float a = 1.0f - p;
     for (int k = 0; k < 8; ++k) {
       float ang = 0.3f + static_cast<float>(k) * 0.785f;
-      int px = static_cast<int>(ex.x + cosf(ang) * p * 7.0f);
-      int py = static_cast<int>(ex.y + sinf(ang) * p * 7.0f);
+      int px = static_cast<int>(ex.x + cosf(ang) * p * 7.5f);
+      int py = static_cast<int>(ex.y + sinf(ang) * p * 7.5f);
       blendPixel(buf, px, py, ex.col, a);
     }
-    if (p < 0.3f) {
-      fillCircleAA(buf, ex.x, ex.y, a * 2.5f, bgr(0xdcffff));
+    if (p < 0.35f) fillCircleAA(buf, ex.x, ex.y, a * 2.8f, bgr(0xdcffff));
+  }
+
+  // Energy Shield bubble around ship on B key!
+  if (shielded) {
+    float sa = float(s_shieldUntil - ms) / 1200.0f;
+    for (int k = 0; k < 16; ++k) {
+      float ang = float(k) * 0.3927f + float(ms) * 0.008f;
+      blendPixel(buf, int(s_shipX + 4.0f + cosf(ang) * 5.8f), int(57.5f + sinf(ang) * 4.8f), rgb(90, 238, 255), sa * 0.85f);
     }
   }
 
-  // Render player ship
+  // Render player ship + twin thruster spark
   bool thrustBright = (((ms / 80U) & 1U) != 0U);
   SpritePal shipPal[5] = {
     {'W', rgb(225, 230, 245)},
@@ -1167,6 +1220,7 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     {'O', thrustBright ? rgb(255, 170, 40) : rgb(255, 90, 20)},
   };
   drawSprite(buf, static_cast<int>(s_shipX), 54, SHOOTER_SHIP_SPRITE, 8, shipPal, 5, false);
+  blendPixel(buf, int(s_shipX) + 4, 62 + (thrustBright ? 1 : 0), rgb(255, 220, 96), 0.75f);
 
   // HUD bar
   fillRect(buf, 0, 0, 64, 13, rgb(0, 0, 0));
@@ -1185,20 +1239,28 @@ void renderShooter(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
 
 void renderSnake(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   static SnakeState s;
+  static uint32_t s_seenB = 0;
+  static uint32_t s_rainbowUntil = 0;
+  static int s_lastScore = 0;
+  static uint32_t s_eatFlashMs = 0;
+  static int s_eatX = 0, s_eatY = 0;
 
   if (!s.inited) {
     memset(s.wall, 0, sizeof(s.wall));
-    s.len = 0;
-    s.score = 0;
-    s.foodX = 0;
-    s.foodY = 0;
-    s.deadUntilMs = 0;
-    s.lastStepMs = ms;
-    s.lastFrameMs = ms - 30U;
-    s.lastTime[0] = '\0';
-    s.rng = Rng32(0x534e414bu);
+    s.len = 0; s.score = 0; s.foodX = 0; s.foodY = 0;
+    s.deadUntilMs = 0; s.lastStepMs = ms; s.lastFrameMs = ms - 30U;
+    s.lastTime[0] = '\0'; s.rng = Rng32(0x534e414bu);
     s.inited = true;
+    s_lastScore = 0;
   }
+
+  // B-key interaction: Activate 4.5-second Rainbow Turbo Boost & Golden Super Apple!
+  if (consumeFaceAction(s_seenB, 4)) {
+    s_rainbowUntil = ms + 4500U;
+    if (s.deadUntilMs != 0U) { s.deadUntilMs = 0U; snakeReset(s); }
+    snakeSpawnFood(s);
+  }
+  bool rainbow = int32_t(s_rainbowUntil - ms) > 0;
 
   if (ms - s.lastFrameMs >= 30U) {
     s.lastFrameMs = ms;
@@ -1212,11 +1274,8 @@ void renderSnake(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
       for (int i = 0; i < s.len && !needReset; ++i) {
         if (s.wall[s.sy[i]][s.sx[i]]) needReset = true;
       }
-      if (needReset) {
-        snakeReset(s);
-      } else if (s.wall[s.foodY][s.foodX]) {
-        snakeSpawnFood(s);
-      }
+      if (needReset) snakeReset(s);
+      else if (s.wall[s.foodY][s.foodX]) snakeSpawnFood(s);
     }
 
     bool dying = (s.deadUntilMs != 0U && static_cast<int32_t>(s.deadUntilMs - ms) > 0);
@@ -1225,9 +1284,17 @@ void renderSnake(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
         s.deadUntilMs = 0U;
         snakeReset(s);
       }
-      if (ms - s.lastStepMs > 89U) {
+      uint32_t stepDelay = rainbow ? 52U : 89U;
+      if (ms - s.lastStepMs > stepDelay) {
         s.lastStepMs = ms;
+        int prevFx = s.foodX, prevFy = s.foodY;
         snakeStep(s, ms);
+        if (s.score != s_lastScore) {
+          s_lastScore = s.score;
+          s_eatX = prevFx * 2 + 1;
+          s_eatY = prevFy * 2 + 1;
+          s_eatFlashMs = ms;
+        }
       }
     }
   }
@@ -1235,9 +1302,7 @@ void renderSnake(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   // Background & checkerboard
   fillScreen(buf, bgr(0x060804));
   for (int gy = 4; gy < 32; ++gy) {
-    for (int gx = (gy & 1); gx < 32; gx += 2) {
-      fillRect(buf, gx * 2, gy * 2, 2, 2, bgr(0x0b0f08));
-    }
+    for (int gx = (gy & 1); gx < 32; gx += 2) fillRect(buf, gx * 2, gy * 2, 2, 2, bgr(0x0b0f08));
   }
 
   // Time walls
@@ -1250,32 +1315,59 @@ void renderSnake(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
     }
   }
 
-  // Food
-  fillRect(buf, s.foodX * 2, s.foodY * 2, 2, 2, bgr(0x3232f0));
+  // Pulsing glow halo around apple (Golden Apple during Rainbow mode!)
+  float pulse = 0.55f + 0.45f * sinf(float(ms) * 0.008f);
+  RGB fGlow = rainbow ? rgb(255, 212, 68) : rgb(245, 72, 72);
+  blendPixel(buf, s.foodX * 2 - 1, s.foodY * 2, fGlow, 0.35f * pulse);
+  blendPixel(buf, s.foodX * 2 + 2, s.foodY * 2 + 1, fGlow, 0.35f * pulse);
+  blendPixel(buf, s.foodX * 2, s.foodY * 2 - 1, fGlow, 0.35f * pulse);
+  blendPixel(buf, s.foodX * 2 + 1, s.foodY * 2 + 2, fGlow, 0.35f * pulse);
+  fillRect(buf, s.foodX * 2, s.foodY * 2, 2, 2, rainbow ? rgb(255, 224, 58) : bgr(0x3232f0));
   if (static_cast<unsigned>(s.foodY * 2) < 64U && static_cast<unsigned>(s.foodX * 2 + 1) < 64U) {
-    buf[(s.foodY * 2) * 64 + (s.foodX * 2 + 1)] = 0x5eea;
+    setPixel(buf, s.foodX * 2 + 1, s.foodY * 2, rainbow ? rgb(255, 255, 210) : rgb(140, 245, 120));
   }
 
-  // Snake body (tail to head)
+  // Bite sparkle burst when apple is eaten!
+  if (ms - s_eatFlashMs < 360U) {
+    float ep = float(ms - s_eatFlashMs) / 360.0f;
+    int r = int(ep * 5.0f) + 1;
+    RGB ec = rainbow ? rgb(255, 232, 95) : rgb(165, 255, 145);
+    blendPixel(buf, s_eatX - r, s_eatY, ec, 1.0f - ep);
+    blendPixel(buf, s_eatX + r, s_eatY, ec, 1.0f - ep);
+    blendPixel(buf, s_eatX, s_eatY - r, ec, 1.0f - ep);
+    blendPixel(buf, s_eatX, s_eatY + r, ec, 1.0f - ep);
+  }
+
+  // Snake body (tail to head, vibrant rainbow shimmer during B-key boost!)
   bool dying = (s.deadUntilMs != 0U && static_cast<int32_t>(s.deadUntilMs - ms) > 0);
   bool flashOn = (((ms / 120U) & 1U) != 0U);
+  static const RGB RAINBOW_PAL[6] = {
+    {255,80,80}, {255,196,64}, {112,255,96}, {64,238,255}, {128,136,255}, {255,96,216}
+  };
   for (int i = s.len - 1; i >= 0; --i) {
     RGB col;
-    if (!dying) {
+    if (dying) {
+      col = flashOn ? rgb(255, 80, 80) : rgb(60, 20, 20);
+    } else if (rainbow) {
+      col = RAINBOW_PAL[(i + int(ms / 90U)) % 6];
+    } else {
       float f = static_cast<float>(i) / static_cast<float>(s.len + 4);
       col = lerpRGB(bgr(0x37781e), bgr(0x78ff96), 1.0f - f);
-    } else {
-      col = flashOn ? rgb(255, 80, 80) : rgb(60, 20, 20);
     }
     fillRect(buf, static_cast<int>(s.sx[i]) * 2, static_cast<int>(s.sy[i]) * 2, 2, 2, col);
   }
 
-  // Snake eye
+  // Cute snake eye + flicking red pixel tongue!
   if (s.len > 0) {
-    unsigned ex = static_cast<unsigned>(s.sx[0]) * 2U + 1U;
-    unsigned ey = static_cast<unsigned>(s.sy[0]) * 2U;
-    if (ey < 64U && ex < 64U) {
-      buf[ey * 64U + ex] = 0x08e1;
+    int hx = static_cast<int>(s.sx[0]) * 2;
+    int hy = static_cast<int>(s.sy[0]) * 2;
+    setPixel(buf, hx + 1, hy, rgb(12, 24, 14));
+    if (!dying && s.len > 1 && ((ms / 240U) % 3U) == 0U) {
+      int dx = static_cast<int>(s.sx[0]) - static_cast<int>(s.sx[1]);
+      int dy = static_cast<int>(s.sy[0]) - static_cast<int>(s.sy[1]);
+      if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
+        setPixel(buf, hx + (dx > 0 ? 2 : (dx < 0 ? -1 : 0)), hy + (dy > 0 ? 2 : (dy < 0 ? -1 : 1)), rgb(255, 62, 82));
+      }
     }
   }
 
@@ -1285,7 +1377,7 @@ void renderSnake(uint16_t* buf, const TimeInfo& t, uint32_t ms) {
   drawSmallTextShadow(buf, 1, 1, textBuf, bgr(0xa0c896), 1, nullptr);
 
   sprintf(textBuf, "%d", s.score);
-  drawSmallTextShadow(buf, 63 - smallTextWidth(textBuf, 1), 1, textBuf, bgr(0x5a5af0), 1, nullptr);
+  drawSmallTextShadow(buf, 63 - smallTextWidth(textBuf, 1), 1, textBuf, rainbow ? rgb(255, 224, 72) : bgr(0x5a5af0), 1, nullptr);
 }
 
 } // namespace ogfx

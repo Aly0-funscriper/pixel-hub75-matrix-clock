@@ -1,16 +1,24 @@
 #include "faces.h"
 #include "original_gfx.h"
 
+namespace ogfx {
+FaceActionBus g_faceAction;
+}
+
 namespace {
 const char* const KEYS[] = {
   "Sakura", "Quest", "Blocks", "Pong", "Snake",
   "Aquarium", "City", "Moon", "Shooter", "Analog", "Paddy", "Rain",
-  "Cat", "Rooftop", "Gulls", "Station", "Windows", "Arch", "Pole"
+  "Cat", "Rooftop", "Gulls", "Station", "Windows", "Arch", "Pole",
+  "NightRain", "Puddle", "Pool", "Aurora", "CyberAlley", "SakuraTorii",
+  "SunsetTrain", "CloudSea", "MoonWave"
 };
 const char* const NAMES[] = {
   "樱花", "冒险", "方块", "乒乓", "贪吃蛇",
   "水族馆", "城市", "月夜", "飞船", "指针", "稻田", "雨巷",
-  "猫咪", "屋顶", "海鸥", "车站", "窗景", "拱门", "电线杆"
+  "猫咪", "屋顶", "海鸥", "车站", "窗景", "拱门", "电线杆",
+  "夜雨", "水滩", "泳池", "极光", "霓虹巷", "樱鸟居",
+  "电车", "云海", "月浪"
 };
 } // namespace
 
@@ -40,6 +48,15 @@ void renderFace(GFXcanvas16& c, unsigned id, const tm& t, bool valid, uint32_t m
     case 16: ogfx::renderWindows(buf, ti, ms); break;
     case 17: ogfx::renderArch(buf, ti, ms); break;
     case 18: ogfx::renderPole(buf, ti, ms); break;
+    case 19: ogfx::renderNightRain(buf, ti, ms); break;
+    case 20: ogfx::renderPuddle(buf, ti, ms); break;
+    case 21: ogfx::renderPool(buf, ti, ms); break;
+    case 22: ogfx::renderAurora(buf, ti, ms); break;
+    case 23: ogfx::renderCyberAlley(buf, ti, ms); break;
+    case 24: ogfx::renderSakuraTorii(buf, ti, ms); break;
+    case 25: ogfx::renderSunsetTrain(buf, ti, ms); break;
+    case 26: ogfx::renderCloudSea(buf, ti, ms); break;
+    case 27: ogfx::renderMoonWave(buf, ti, ms); break;
     default: ogfx::renderSakura(buf, ti, ms); break;
   }
 }
